@@ -197,3 +197,8 @@ OUVERT
   Exclut _licence, sources, documents internes, payload, *.orig, masq.txt, journal runtime.
   Zippe, affiche taille et SHA256. Test reel: extraction, installation complete, copie conforme au hachage.
   Sorties dist ignorees par git.
+
+2026-11-23 Rapid fire ajoute hors session, binaires reconstruits
+  rr_rapidfire.c/.h (650 lignes), menu modifie, exe reconstruits.
+  _wl.txt recalcule pour RobRunPort.exe et DrewwLoader.exe.
+  dist/Dreww_1.0.0 sorti du suivi, sorties dist ignorees.
