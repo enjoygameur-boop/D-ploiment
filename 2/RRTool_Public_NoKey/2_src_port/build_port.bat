@@ -60,13 +60,14 @@ cl %CFLAGS% /c rr_spawn.c /Fo:rr_spawn.obj || goto fail
 cl %CFLAGS% /c rr_nodescan.c /Fo:rr_nodescan.obj || goto fail
 cl %CFLAGS% /c rr_classscan.c /Fo:rr_classscan.obj || goto fail
 cl %CFLAGS% /c rr_exp.c /Fo:rr_exp.obj || goto fail
+cl %CFLAGS% /c rr_rapidfire.c /Fo:rr_rapidfire.obj || goto fail
 cl %CFLAGS% /c rr_find.c /Fo:rr_find.obj || goto fail
 echo [9/9] resources + link
 rc /nologo /fo app.res app.rc || goto fail
 link /nologo /SUBSYSTEM:WINDOWS /MACHINE:X64 /OUT:RobRunPort.exe ^
   rr_esp.obj rr_game.obj rr_mem.obj rr_unity.obj rr_chain.obj rr_draw.obj rr_aim.obj ^
   rr_los_geom.obj rr_los_capture.obj rr_los_runtime.obj rr_los.obj rr_spawn.obj ^
- rr_nodescan.obj rr_classscan.obj rr_exp.obj rr_find.obj ^
+ rr_nodescan.obj rr_classscan.obj rr_exp.obj rr_rapidfire.obj rr_find.obj ^
   gpu.obj menu_webview.obj licence.obj app.res ^
   kernel32.lib user32.lib gdi32.lib comctl32.lib advapi32.lib ole32.lib oleaut32.lib uuid.lib shell32.lib ws2_32.lib ^
   bcrypt.lib d3d11.lib dxgi.lib d2d1.lib dwrite.lib dcomp.lib d3dcompiler.lib dbghelp.lib ^

@@ -841,7 +841,7 @@ static DWORD WINAPI RenderThread(LPVOID p) {
                 }
             }
         }
-        { void exp_tick(void); exp_tick(); }
+        { void exp_tick(void); exp_tick(); void rf_tick(void); rf_tick(); }
         Sleep(g_nrender > 0 ? 1 : 48);
     }
     return 0;

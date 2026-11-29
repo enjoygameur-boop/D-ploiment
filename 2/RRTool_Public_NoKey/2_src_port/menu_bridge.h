@@ -51,6 +51,9 @@ extern "C" {
     X(show_loot, 0, 0, 1) \
     X(show_loot_nodes, 0, 0, 1) \
     X(exp_fast_scan, 0, 0, 1) \
+    X(exp_rapid_fire, 0, 0, 1) \
+    X(exp_rapid_rpm, 1000, 300, 1200) \
+    X(exp_rapid_gain, 20, 0, 60) \
     X(loot_tier_none, 1, 0, 1) \
     X(loot_tier_common, 1, 0, 1) \
     X(loot_tier_uncommon, 1, 0, 1) \
