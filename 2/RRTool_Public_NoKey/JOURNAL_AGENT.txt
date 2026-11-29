@@ -202,3 +202,11 @@ OUVERT
   rr_rapidfire.c/.h (650 lignes), menu modifie, exe reconstruits.
   _wl.txt recalcule pour RobRunPort.exe et DrewwLoader.exe.
   dist/Dreww_1.0.0 sorti du suivi, sorties dist ignorees.
+
+2026-11-23 Paquet 1.0.2
+  Exclusions ajoutees: "Nouveau Document texte.txt" (0 octet) et ROT_BRUT.md (note de dev).
+  CoreRR.cfg conserve, payload absent, 18 entrees.
+  ZIP 1.0.2: 
+3913906
+ octets, SHA256 
+EFCC409A694B2E8D7F10D6F459589BF0351C47253D8A927AE33CDACF8B660D89

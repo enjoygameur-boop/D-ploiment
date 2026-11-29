@@ -18,7 +18,7 @@ if (Test-Path $zip) { Remove-Item $zip -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 
 Write-Host "2/4  Copie"
-robocopy (Join-Path $src "1_run") (Join-Path $stage "1_run") /E /XD (Join-Path $src "1_run\payload") /XF "*.log" "*.orig" "masq.txt" "robrun_runtime.txt" /NFL /NDL /NJH /NJS /NP | Out-Null
+robocopy (Join-Path $src "1_run") (Join-Path $stage "1_run") /E /XD (Join-Path $src "1_run\payload") /XF "*.log" "*.orig" "masq.txt" "robrun_runtime.txt" "Nouveau Document texte.txt" "ROT_BRUT.md" /NFL /NDL /NJH /NJS /NP | Out-Null
 robocopy (Join-Path $src "setup") (Join-Path $stage "setup") /E /NFL /NDL /NJH /NJS /NP | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $stage "docs") -Force | Out-Null
 Copy-Item (Join-Path $src "docs\INSTALLATION_CLIENT.md") (Join-Path $stage "docs") -Force
