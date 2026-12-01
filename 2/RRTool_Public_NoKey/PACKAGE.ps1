@@ -24,6 +24,10 @@ New-Item -ItemType Directory -Path (Join-Path $stage "docs") -Force | Out-Null
 Copy-Item (Join-Path $src "docs\INSTALLATION_CLIENT.md") (Join-Path $stage "docs") -Force
 Copy-Item (Join-Path $src "INSTALLER.ps1") $stage -Force
 Copy-Item (Join-Path $src "INSTALLER.cmd") $stage -Force
+Copy-Item (Join-Path $src "ACTIVER-LICENCE.ps1") $stage -Force
+Copy-Item (Join-Path $src "ACTIVER-LICENCE.cmd") $stage -Force
+Copy-Item (Join-Path $src "DESINSTALLER.ps1") $stage -Force
+Copy-Item (Join-Path $src "DESINSTALLER.cmd") $stage -Force
 
 Write-Host "3/4  Compression"
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal

@@ -3,7 +3,7 @@
 # Clic droit > Executer avec PowerShell. S eleve seul. -NoReboot pour tester sans redemarrer.
 param([switch]$NoReboot)
 $ErrorActionPreference = "Stop"
-$src = Split-Path -Parent $MyInvocation.MyCommand.Path
+$src = if ($PSScriptRoot) { $PSScriptRoot } elseif ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { (Get-Location).Path }
 $dst = "C:\Dreww"
 
 function Test-Admin {
@@ -13,7 +13,7 @@ function Test-Admin {
 }
 
 if (-not (Test-Admin)) {
-    $a = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $MyInvocation.MyCommand.Path)
+    $a = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $src "INSTALLER.ps1"))
     if ($NoReboot) { $a += "-NoReboot" }
     Start-Process powershell -Verb RunAs -ArgumentList $a
     return
@@ -41,6 +41,10 @@ foreach ($d in "1_run", "setup", "docs") {
 }
 Copy-Item (Join-Path $src "INSTALLER.ps1") (Join-Path $dst "INSTALLER.ps1") -Force
 Copy-Item (Join-Path $src "INSTALLER.cmd") (Join-Path $dst "INSTALLER.cmd") -Force
+Copy-Item (Join-Path $src "ACTIVER-LICENCE.ps1") (Join-Path $dst "ACTIVER-LICENCE.ps1") -Force
+Copy-Item (Join-Path $src "ACTIVER-LICENCE.cmd") (Join-Path $dst "ACTIVER-LICENCE.cmd") -Force
+Copy-Item (Join-Path $src "DESINSTALLER.ps1") (Join-Path $dst "DESINSTALLER.ps1") -Force
+Copy-Item (Join-Path $src "DESINSTALLER.cmd") (Join-Path $dst "DESINSTALLER.cmd") -Force
 
 Write-Host "2/4  Licence"
 $lic = Join-Path $env:LOCALAPPDATA "Dreww"
@@ -54,7 +58,6 @@ if ($dlg.ShowDialog() -eq "OK") {
         $dstLic = Join-Path $lic "licence.dat"
         if ($dlg.FileName -ne $dstLic) { Copy-Item $dlg.FileName $dstLic -Force }
         Write-Host "     licence en place"
-        Write-Host "     licence installee"
     } catch {
         Write-Host "     copie impossible : $($_.Exception.Message)"
     }

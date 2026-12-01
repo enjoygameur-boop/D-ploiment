@@ -19,7 +19,7 @@ Decompresse, lance `dControl.exe` en administrateur, clique **Disable Windows De
 
 ## 3. Lancer l installateur
 
-Double-clic sur `INSTALLER.cmd`. Il s eleve seul et enchaine tout:
+Double-clic sur `INSTALLER.cmd`. Ne lance pas `INSTALLER.ps1`: Windows l ouvrirait dans le Bloc-notes. Il s eleve seul et enchaine tout:
 
 - copie du produit dans `C:\Dreww`;
 - fenetre de choix: designe ton `licence.dat`, il l installe lui-meme au bon endroit;
@@ -59,3 +59,9 @@ Envoie le code et l empreinte au support, pas le fichier.
 
 - Garde le dossier `C:\Dreww` et le dossier de licence en place tant que la licence court.
 - Ne desactive pas le raccourci: il porte l elevation necessaire au pilote.
+
+## 8. Changer de licence, ou desinstaller
+
+Pour une nouvelle licence: double-clic sur `ACTIVER-LICENCE.cmd`, choisis le fichier recu, relance Dreww. Aucune reinstallation.
+
+Pour tout retirer: double-clic sur `DESINSTALLER.cmd`. Le dossier, le raccourci, la liaison et la licence sont supprimes.

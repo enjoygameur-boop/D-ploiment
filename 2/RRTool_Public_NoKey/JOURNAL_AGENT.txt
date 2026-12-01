@@ -210,3 +210,9 @@ OUVERT
 3913906
  octets, SHA256 
 EFCC409A694B2E8D7F10D6F459589BF0351C47253D8A927AE33CDACF8B660D89
+
+2026-11-23 Activation et desinstallation livrees
+  ACTIVER-LICENCE.cmd/.ps1: choisit un fichier, le copie au bon endroit, sans reinstallation ni admin.
+  DESINSTALLER.cmd/.ps1: retire dossier, raccourci, liaison et licence.
+  Document client: section 8. Paquet 1.0.4, 22 entrees, SHA256 
+CBC7AF2BF6124E9E9CA1DD7CA1631D676F77DC62CD980A502227DFA5AB0146C6
