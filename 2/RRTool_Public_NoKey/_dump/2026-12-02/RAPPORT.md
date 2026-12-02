@@ -366,17 +366,97 @@ entite refusee a chaque passe de roster. La comparaison de klass est donc mise e
 suivants se reduisent a `rr_u64(pbm) == g_k_pbm` (rr_game.c:1798). Le cache est vide par
 `local_identity_drop` (1726), donc a chaque changement de monde et au reattachement.
 
-## UNRESOLVED
+## Passe 6 - S1 a S7
+
+Outillage : `tools/xref.py` (specifie : capstone, E8 rel32 et FF 15) et son jumeau executable sur
+cette machine `tools/scan.ps1` + `tools/scan.cs` (aucun Python installe : `python`, `py` et
+`python3` absents). Limite mesuree : sur ce binaire les constructions passent par pointeurs, les
+appels E8/FF15 vers setters, getters et constructeurs rendent 0 hit ; l outil reste juste (verifie
+sur 0x773ED4, 117 hits).
+
+### S1. H1 - qui ecrit Player 0xD0
+
+- Setter : RVA 0x91E0B0, dump.cs:238698 (`mov [rcx+0xD0], rdx; ret` verifie a 0x91E0B0).
+- Xrefs E8, E9 et FF15 sur 0x91E0B0 : 0 appelant. Le setter est inline partout.
+- Seules deux ecritures de +0xD0 existent dans tout .text : 0x6FED50 (copie du corps du setter) et
+  0x73FBCB, dans une routine d initialisation a zero (0x73FB30, `33 D2` puis series de
+  `48 89 91 <off>` sur 0xC8 a 0x108, dont 0xD0).
+- Le constructeur de BattleEntitiesModel (0x91DBD0, dump.cs:238710) se termine en 0x91E06B et
+  n ecrit jamais 0xD0 : il prend un PlayerBattleModel (stocke en 0x18), pas un PlayerEntityModel.
+- Le seul producteur de PlayerEntityModel est CreatePlayer (0x919930, dump.cs:238716), qui passe
+  l id recu (EDX, sauve en R14D) au constructeur 0xC3B4C0 (dump.cs:362771).
+
+Conclusion : l ecriture n est pas attribuable statiquement a un site precis, seule la valeur
+transmise par l appelant (invisible car inline) decide. H1 reste donc une hypothese nommee, avec
+la ligne 238670 et cette lacune precise.
+
+### S2. H2 - stabilite de l EntityId
+
+`BattleCharacterModel.Id` est une propriete get-only (dump.cs:196682 `public int Id { get; }`),
+adossée a un champ `readonly` (196476). Le constructeur prend l id en premier parametre (196787) et
+aucun set_Id n existe pour cette classe. Affectation a la construction seule : H2 tranchee, l
+EntityId ne bouge pas a la mort, au respawn ni a la reanimation. Le verdict d ecart peut rester sur
+l Id.
+
+### S3. Quelle copie minss s execute
+
+Corps inspectes : ApplySettings 0xA691D0-0xA69440 et ApplyMaterialProperties 0xA69050-0xA691D0.
+Aucun des deux n appelle l autre (recherche E8 cible croisee, 0 hit dans les deux sens). Les deux
+ecrivent des proprietes de shader et portent la meme sequence minss suivie d un appel de setter.
+Aucune copie n est morte de facon demontrable : les deux patches restent, aucune n est retiree.
+
+### S4. PHASE_KNOCKEDOUT 0x08
+
+Champ : `KnockoutPhaseDescription.<KnockedOut>k__BackingField`, statique, classe dump.cs:91049,
+champ dump.cs:91054, offset 0x08 confirme. Lecteur : `get_KnockedOut()` RVA 0x43F7730
+(dump.cs:91072-91073), acces statique du cctor. La semantique de blob statique est confirmee : la
+valeur est un pointeur d instance statique, pas un index.
+
+### S5. CopPublicId 0x40
+
+Champ unique de PlayerBattleData, dump.cs:216947, `IPrimitiveData<long>`, propriete get-only
+(dump.cs:217144), getter 0x7EBFB0 (dump.cs:217264). Aucun CopPublicId sur PlayerEntityModel ; les
+identifiants toujours renseignes sont PlayerEntityModel.PublicId 0x28 (362762) et le PublicId de
+slot 0x28 (213635). Le « reserve aux policiers » reste une deduction de nom, non infirmee : la voie
+0x4A0 ne fournit qu un identifiant conditionnel, donc P4 n est pas reouvert.
+
+### S6. Audit complet des constantes
+
+`_dump/2026-12-02/audit_constantes.md`, une ligne par constante (146), statut calcule contre le
+dump. Deux ecarts reels corriges :
+
+| constante | ancienne | nouvelle | ligne de dump | fichier:ligne |
+|---|---|---|---|---|
+| RR_OFF_GAME_MODEL | 0xD0 (BuiltInModel) | 0xD8 | 1706247 | robrun_sdk_offsets.h:84 |
+| RR_OFF_CHAR_ISDEAD (etat) | 0xF0 | RR_OFF_STATE_ISDEAD 0x10 | 195140 | robrun_sdk_offsets.h:37 |
+
+Le premier cassait le chemin UnityEntry -> GameModel en 3 sites (rr_game.c:674, 948, 1225). Le
+second masquait le champ d etat derriere un nom deja pris par BattleCharacterModel.IsDead 0xF0.
+Commentaires corriges sans changement de valeur : `_data_1` -> `_data` (dump.cs:195244, 153718) et
+`Player (PlayerEntityModel)` -> `Player` (238670). Les quatre RR_SF_* restent non verifiables par
+le dump (RVA de global, pas des offsets).
+
+### S7. Distrib
+
+Tag v-test1 sur la branche, aucun push sur main. RobRunPort et RobRunAIO reconstruits, BUILD_OK
+tous deux. Paquet `distrib/v-test1/` : RobRunPort.exe, RobRunAIO.exe, WebView2Loader.dll, _wl.txt,
+CHANGELOG.md, MANIFESTE.sha256. Exclus : _dump, sources, journaux, _licence, installateur,
+configuration locale. Aucun chemin absolu ni nom de machine dans les binaires (recherche de
+`C:/Users`, `C:\Users`, `Desktop/Cheats`, `Desktop\Cheats` et du nom de machine : absents).
+
 
 | Point | Raison |
 |---|---|
-| B / H1 - semantique de Player 0xD0 (inchange) | Toujours non prouvee : aucun concurrent plus sur, aucun corps de methode pour voir qui ecrit 0xD0 (238699). SelfPlot (247954) et PlayerBattleModel 0x4A0 (239609) ecartes en P4 pour des raisons de chaine, pas par mesure. |
-| P2/P3 - verdict negatif | Avec un repli terminal, un identifiant qui differe n exclut plus l entite : le repli peut la marquer locale. Si le PlayerBattleModel etait un jour renseigne pour les distants, tout redeviendrait local. Non mesurable hors jeu. |
-| P5 - identifiant 0 | Le dump ne dit pas si 0 est un identifiant valide ; il est traite comme non assigne (`> 0`). |
+| S1 / H1 - semantique de Player 0xD0 | Non prouvee. Le setter 0x91E0B0 (238698) n a aucun appelant statique et le constructeur n ecrit jamais 0xD0 : seule la valeur passee par l appelant inline decide, et elle n est pas traçable par xref sur ce binaire. SelfPlot (247954) et PlayerBattleModel 0x4A0 (239609) restent ecartes (P4). |
+| S1 - outillage xref | Les appels E8/FF15 vers setters, getters et constructeurs rendent 0 hit sur ce binaire (construction par pointeurs, inline massif). L outil est juste par ailleurs (117 hits de controle sur 0x773ED4). Les sites d appel ne sont donc pas une preuve exploitable ici. |
+| S3 - copie minss reellement executee | Aucune preuve d execution : les deux corps sont independants et complets, aucun n appelle l autre. Les deux patches sont conserves sans preuve de laquelle tourne. |
+| S5 - « CopPublicId reserve aux policiers » | Deduction de nom seulement ; le champ existe toujours, sa valeur n est renseignee que pour le role policier sans preuve statique. |
+| P2/P3 - verdict negatif | Avec un repli terminal, un identifiant qui differe n exclut plus l entite. Non mesurable hors jeu. |
+| P5 - identifiant 0 | Le dump ne dit pas si 0 est un identifiant valide ; traite comme non assigne (`> 0`). |
 
 ## Construction
 
 build_port.bat puis build_aio.bat, tous deux BUILD_OK, aucun nouvel avertissement
 (seul C4101 rr_exp.c:963 deja connu). Selftest non lance par consigne.
-_wl.txt regenere apres ces builds : RobRunPort.exe 2554880 9AFD4D51..., RobRunAIO.exe 3264000
-5DFB3686....
+_wl.txt regenere apres ces builds : RobRunPort.exe 2554880 0DC84E41..., RobRunAIO.exe 3264000
+A1C1B500....
