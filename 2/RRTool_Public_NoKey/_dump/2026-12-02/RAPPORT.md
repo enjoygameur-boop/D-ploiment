@@ -674,3 +674,16 @@ l indicateur d ancetre, au lieu de la seule presence.
 
 `state_model` commence par `if (!PL(state)) return 0;` et `PL` exige `>= 0x10000` (rr_unity.h:39) :
 zero rejete avant toute lecture. Commentaire ajoute (rr_game.c:130).
+### Paquet v-test4
+
+`distrib/v-test4/` : cinq fichiers, manifeste complet verifie ligne par ligne, tag porte par ce
+commit de paquet avec 37d56ed en ancetre. Builds faits sur le tag provisoire pose sur 37d56ed,
+version gravee v-test4 / 37d56ed.
+
+| fichier | SHA-256 |
+|---|---|
+| RobRunPort.exe | AE7F58B32F4CAAD357D1CF925889D4E8030C94E82011B71B1122BDBDE1E35DCE |
+| RobRunAIO.exe | C7CF40D73EB671EC1C91E8E9E3054FEAF9619D0FE37310CB51F0CD60D6BEFB38 |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+| _wl.txt | C9A8DE7ED0E4DA0B28217998D7E2BCA5606E9495C1EE9B140B4D2C1BEFB61B10 |
+| CHANGELOG.md | 55BFD44F1460918BACDCBB1E007C6F2AD452B051692E03F02CF543567AE791CE |
