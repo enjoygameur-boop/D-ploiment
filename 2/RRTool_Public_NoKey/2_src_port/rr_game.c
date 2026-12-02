@@ -1672,6 +1672,7 @@ static uint64_t sim_for_server(uint64_t server) {
  * The slot public id (0x28, dump 213635) serves as the middle resort. */
 typedef struct { int32_t id; int64_t public_id; char eos[40]; int known; } RR_LOCAL_ID;
 static RR_LOCAL_ID g_local_id;
+static uint64_t g_k_pbm;   /* klass PlayerBattleModel, 0 tant qu'inconnu */
 
 /* Iterate BattleCharacterSlotsModel.Slots: entries are keyed by EntityId and
  * carry a BattleCharacterSlotModel at +0x10. */
@@ -1715,10 +1716,12 @@ static void slot_eos(uint64_t data, char* out, size_t cap) {
     if (PL(str)) u_string(str, out, cap);
 }
 
-/* Drop the identity when the world is abandoned or replaced. */
+/* Drop the identity when the world is abandoned or replaced, and the cached
+ * klass with it: a new process can map PlayerBattleModel elsewhere. */
 static void local_identity_drop(void) {
     memset(&g_local_id, 0, sizeof(g_local_id));
     g_local_id.id = -1;
+    g_k_pbm = 0;
 }
 
 /* Re-resolve the identity once per roster pass. */
@@ -1743,56 +1746,57 @@ static void local_identity_refresh(void) {
     g_local_id = id;
 }
 
-/* Local-player test by identity. Each level is only traversed when its local
- * value is usable: EntityId above zero, non-zero slot PublicId, non-empty EOS
- * user id. Every dereference carries its own PL guard. When no level can be
- * evaluated at all, the PlayerBattleModel klass is the permanent last resort.
- * A negative verdict is only returned when a level was actually compared.
+/* Local-player test by identity. Each level can only confirm; the
+ * PlayerBattleModel klass test is the terminal last resort, so an unusable or
+ * absent identity always falls back to it. Every dereference carries its own
+ * PL guard; no level needs a counter, the fallback is unconditional.
+ *
+ * The three levels are tried in order because they are cheaper and more
+ * precise than the fallback: EntityId (dump 196476), then slot PublicId
+ * (dump 213635), then slot EOS user id (dump 213639). A mismatch never returns
+ * early, so a stale or partial local id cannot mask the fallback.
  *
  * Bootstrap window, bounded: the identity needs g_battle, which comes from the
  * UnityEntry chain (game_init) or from battle_scan (world -> BattleEntitiesModel)
  * and never from the roster, so there is no circularity. Until the first
  * successful local_identity_refresh on a battle matching the current world, all
  * three levels are unavailable and the klass fallback answers. The window is
- * re-entered on every world change, because a stale identity is dropped by
- * g_local_id being reset with the world. */
+ * re-entered on every world change, because a stale identity is dropped with
+ * the world. */
 static int char_is_local(uint64_t p) {
     int32_t id = -1;
-    int compared = 0;
 
     if (!PL(p)) return 0;
 
-    /* Level 1: EntityId, when the local id is assigned. */
-    if (g_local_id.known && g_local_id.id > 0 &&
-        rr_read(p + RR_OFF_CHAR_ID, &id, sizeof(id)) && id > 0) {
-        compared = 1;
-        if (id == g_local_id.id) return 1;
-    }
-
-    /* Level 2: slot PublicId, when the local public id is non-zero. */
-    if (g_local_id.known && g_local_id.public_id) {
-        uint64_t data = id > 0 ? slot_data_for(id) : 0;
-        int64_t pub = 0;
-        if (PL(data) && rr_read(data + RR_OFF_SLOT_PUBLIC_ID, &pub, sizeof(pub))) {
-            compared = 1;
-            if (pub && pub == g_local_id.public_id) return 1;
+    if (g_local_id.known) {
+        /* Level 1: EntityId, when the local id is assigned. */
+        if (g_local_id.id > 0 && rr_read(p + RR_OFF_CHAR_ID, &id, sizeof(id)) && id > 0) {
+            if (id == g_local_id.id) return 1;
+        }
+        /* Level 2: slot PublicId, when the local public id is non-zero. */
+        if (g_local_id.public_id) {
+            uint64_t data = id > 0 ? slot_data_for(id) : 0;
+            int64_t pub = 0;
+            if (PL(data) && rr_read(data + RR_OFF_SLOT_PUBLIC_ID, &pub, sizeof(pub)) &&
+                pub && pub == g_local_id.public_id)
+                return 1;
+        }
+        /* Level 3: slot EOS user id, when the local string is non-empty. */
+        if (g_local_id.eos[0]) {
+            char eos[40];
+            slot_eos(id > 0 ? slot_data_for(id) : 0, eos, sizeof(eos));
+            if (eos[0] && !strcmp(eos, g_local_id.eos)) return 1;
         }
     }
 
-    /* Level 3: slot EOS user id, when the local string is non-empty. */
-    if (g_local_id.known && g_local_id.eos[0]) {
-        char eos[40];
-        slot_eos(id > 0 ? slot_data_for(id) : 0, eos, sizeof(eos));
-        if (eos[0]) {
-            compared = 1;
-            if (!strcmp(eos, g_local_id.eos)) return 1;
-        }
-    }
-
-    if (compared) return 0;
+    /* Last resort, in every case: the local PlayerBattleModel (dump 196614). */
     {
         uint64_t pbm = rr_u64(p + RR_OFF_CHAR_PBM);
-        return PL(pbm) && u_is(pbm, "PlayerBattleModel");
+        if (!PL(pbm)) return 0;
+        if (g_k_pbm) return rr_u64(pbm) == g_k_pbm;   /* cached klass */
+        if (!u_is(pbm, "PlayerBattleModel")) return 0;
+        g_k_pbm = u_klass(pbm);
+        return 1;
     }
 }
 
