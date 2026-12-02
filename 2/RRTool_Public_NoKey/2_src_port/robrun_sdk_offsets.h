@@ -86,7 +86,7 @@
 #define RR_OFF_BATTLE_ENTITIES           0x90u  /* Game.Battle.BattleModel.BattleEntitiesModel */
 #define RR_OFF_BATTLE_CAMERA             0x358u  /* Game.Battle.BattleModel.BattleCameraModel */
 #define RR_OFF_BATTLE_AIM                0x198u  /* Game.Battle.BattleModel.AimTargetModel */
-#define RR_OFF_BATTLE_WORLD              0x60u  /* Game.Battle.BattleEntitiesModel._worldEntitiesModel */
+#define RR_OFF_BATTLE_WORLD              0x60u  /* Game.Battle.BattleEntitiesModel._worldEntitiesModel, dump 2026-12-02 line 238652 */
 #define RR_OFF_BATTLE_MODELS             0x50u  /* Game.Battle.BattleEntitiesModel._models */
 #define RR_OFF_BATTLE_SLOTS              0x80u  /* Game.Battle.BattleEntitiesModel._characterSlotModel */
 #define RR_OFF_VIEWS_BATTLE              0x18u  /* Game.Battle.BattleEntitiesUpdater._battleEntitiesModel */
