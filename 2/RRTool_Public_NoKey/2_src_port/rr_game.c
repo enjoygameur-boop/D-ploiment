@@ -1662,11 +1662,12 @@ static uint64_t sim_for_server(uint64_t server) {
     return 0;
 }
 
-/* 1 when the character carries a live PlayerBattleModel, the local-player
- * marker. A non-null slot is not enough since the 2026-12-02 game update:
- * 0x258 now holds ArrestTargetModel, which every character carries, so the
- * whole roster was tagged local. Check the pointed class too.
- * BattleCharacterModel.PlayerBattleModel: dump line 196614 (0x260). */
+/* Local-player test. The pointer read at RR_OFF_CHAR_PBM = 0x260
+ * (BattleCharacterModel.PlayerBattleModel, dump line 196614) is compared to
+ * the PlayerBattleModel klass (TypeDefIndex 3705, dump line 167142); the slot
+ * at 0x258 is ArrestTargetModel (dump line 196612) and is non-null on the
+ * whole roster since the 2026-12-02 update, so non-nullity alone is not
+ * enough. */
 static int char_is_local(uint64_t p) {
     uint64_t pbm = PL(p) ? rr_u64(p + RR_OFF_CHAR_PBM) : 0;
     return PL(pbm) && u_is(pbm, "PlayerBattleModel");
