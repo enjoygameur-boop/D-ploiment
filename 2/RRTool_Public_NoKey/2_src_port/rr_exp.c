@@ -1012,8 +1012,8 @@ static int name_ok(uint64_t cand) {
 
 /* ---- patch get/set TimeToOneCellBorder par RVA ---- */
 
-#define EXP_GET_RVA  0x843A30ull
-#define EXP_SET_RVA  0x900920ull
+#define EXP_GET_RVA  0x8465D0ull   /* InventoryRevealViewDescriptions.get_TimeToOneCellBorder, dump 2026-12-02 line 307512 */
+#define EXP_SET_RVA  0x9089A0ull   /* InventoryRevealViewDescriptions.set_TimeToOneCellBorder, dump 2026-12-02 line 307516 */
 #define EXP_GETLEN   5
 #define EXP_SETLEN   8
 
@@ -1022,9 +1022,15 @@ static const uint8_t EXP_GET_PATCH[EXP_GETLEN] = { 0x0F, 0x57, 0xC0, 0xC3, 0x58 
 static const uint8_t EXP_SET_ORIG[EXP_SETLEN]  = { 0xF3, 0x0F, 0x11, 0x49, 0x58, 0xC3, 0xCC, 0xCC };
 static const uint8_t EXP_SET_PATCH[EXP_SETLEN] = { 0xC7, 0x41, 0x58, 0x00, 0x00, 0x00, 0x00, 0xC3 };
 
-#define EXP_DLY1_RVA 0xA5D5C4ull
-#define EXP_DLY2_RVA 0xA5E722ull
-#define EXP_DLY3_RVA 0xA5E754ull
+/* dly1 dans ExternalRestrictedItemViewUpdater.OnUpdate (start 0xA67100,
+ * dump line 307788) + 0x1164 ; dly2/dly3 dans
+ * InventoryItemIconRevealFxView.ApplySettings (start 0xA691D0, dump line
+ * 307614) + 0x1F2 et + 0x224. Les memes minss existent aussi dans
+ * ApplyMaterialProperties (0xA69050, hits 0xA6914C/0xA6917E) ; la variante
+ * historique reste ApplySettings. */
+#define EXP_DLY1_RVA 0xA68264ull
+#define EXP_DLY2_RVA 0xA693C2ull
+#define EXP_DLY3_RVA 0xA693F4ull
 
 static const uint8_t EXP_DLY1_ORIG[8]  = { 0xF3, 0x0F, 0x5F, 0x83, 0xA0, 0x00, 0x00, 0x00 };
 static const uint8_t EXP_DLY1_PATCH[8] = { 0x0F, 0x57, 0xC0, 0x90, 0x90, 0x90, 0x90, 0x90 };
@@ -1159,6 +1165,10 @@ static int chain_collect(uint64_t updater) {
     uint64_t content, desc;
     float v;
     g_ninst = 0;
+    /* chaine verifiee sur le dump 2026-12-02 : updater+0x68
+     * (BattleEntitiesUpdater._battleScreenContent, ligne 239055),
+     * content+0x540 (BattleScreenContent.<RevealViewDescriptions>, ligne
+     * 241255), desc+0x58 (TimeToOneCellBorder, ligne 307445). Inchangee. */
     content = rr_u64(updater + 0x68);
     if (!p_qw(content)) return 0;
     desc = rr_u64(content + 0x540);
