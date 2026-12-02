@@ -579,8 +579,10 @@ Le slot 7 rend un entier avec sentinelle -1 et un `out` en R8 sur trois sites : 
 type `TryGet`, pas `CreatePlayer`. Le slot 7 de la vtable de BattleEntitiesModel est bien
 CreatePlayer (dump.cs:238715), mais les huit sites ne passent pas par cette vtable.
 
-Conclusion : RSI est le 2e argument de la methode porteuse, pas un id de joueur. H1 reste non
-tranchee et la limite de la passe 7 est corrigee (le slot 7 y etait presente comme la fabrique).
+Conclusion : RDX est le deuxieme argument entier de la methode porteuse, donc le parametre id de
+CreatePlayer, donc l id. Les huit RVA prouvent le passage de l id au slot 7, pas sa provenance :
+ce sont des stubs de code partage, pas des appelants. H1 reste non
+tranchee et la limite de la passe 7 est corrigee (le slot 7 y etait presente a tort comme la fabrique).
 ### P4. Manifeste
 
 MANIFESTE.sha256 couvre desormais tous les fichiers du paquet : binaires, _wl.txt et
@@ -687,3 +689,64 @@ version gravee v-test4 / 37d56ed.
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
 | _wl.txt | C9A8DE7ED0E4DA0B28217998D7E2BCA5606E9495C1EE9B140B4D2C1BEFB61B10 |
 | CHANGELOG.md | 55BFD44F1460918BACDCBB1E007C6F2AD452B051692E03F02CF543567AE791CE |
+## Passe 10 - P1 a P5
+
+### P1. Controle de version
+
+Controles du selftest, rr_esp.c:2621-2627 :
+
+| ligne | comparaison | operateur |
+|---|---|---|
+| 2621 | `strncmp(RR_VERSION, RR_TAG, strlen(RR_TAG))` | `== 0` |
+| 2622 | `RR_BUILD_SHA[0]` | `!= 0` |
+| 2626 | `RR_TAG_SHA[0]` | `!= 0` |
+| 2627 | `RR_TAG_ANCESTOR` | `== 1` |
+
+SHA grave : `RR_BUILD_SHA` (7 caracteres), au build, depuis `git rev-parse --short HEAD`.
+`RR_TAG_SHA` (40 caracteres) est grave au meme moment depuis la cible du tag, et
+`RR_TAG_ANCESTOR` vaut 1 apres `git merge-base --is-ancestor`. L egalite tag/build a ete retiree
+(2623-2625) : le tag etant deplace sur le commit de paquet apres le build, il ne peut plus
+commencer par le SHA de build. L ancetre, verifie par git, couvre la propriete visee.
+
+Premiere ligne attendue pour v-test5 :
+
+`RobRunESP selftest version v-test5 tag v-test5 sha <sha7 du commit de code> build <date> <heure>`
+
+Elle passe sans execution : `strncmp("v-test5", "v-test5", 6)` vaut 0, le SHA de build est non vide,
+le SHA de tag est non vide, l indicateur d ancetre vaut 1 par construction.
+
+### P2. Formulation de la passe 8
+
+Corrigee : RDX est le deuxieme argument entier, donc le parametre id de CreatePlayer, donc l id.
+Les huit RVA sont qualifiees de stubs de code partage, pas d appelants.
+
+### P3. Hypothese H3
+
+`Player 0xD0 est un champ serialise par Unity, sans ecrivain manage ; il peut rester nul en
+permanence.` Signature d echec associee : chaine d identite jamais engagee, repli de classe
+permanent, tout le roster marque local. Le testeur tranche avec show_self actif. Portee dans le
+CHANGELOG v-test5 et ci-dessous en UNRESOLVED.
+
+### P4. TryGetPlayerInfo
+
+Xref 0x49E9BD0 : 0 appelant direct (E8, E9, FF15). Le corps recoit l entityId en EDX, le sauve en
+EBP, lit le modele de slots a `[rbx+0x28]`, pousse `lea r8,[rsp+0x50]` et appelle un helper de
+lookup avec `edx = ebp`. Retour booleen, trois sorties (publicId, nickname, clanTag). Aucune
+lecture de 0xD0.
+
+Conclusion : l id vient entierement de l appelant inline, la fonction ne fournit aucune source
+d id locale hors roster.
+
+### P5. ReferenceData et +0x18
+
+| site | lecture | type attendu | verdict |
+|---|---|---|---|
+| rr_game.c:1512 | 4 octets | int de BattleEntityIdData / IntData | correct |
+| rr_game.c:1887 | 1 octet | bool de HasArmor | correct |
+| rr_game.c:1899 | 1 octet | bool de _isDeadModel | correct |
+| rr_game.c:1929 | 1 octet | bool de _isCrouching | correct |
+| rr_game.c:3247 | 8 octets | pointeur de ReferenceData | correct |
+
+Aucun site ne lit un booleen sur un type reference ni l inverse, rien a corriger. Les lectures de
+pointeur passent par `RR_OFF_REF_VALUE`, meme valeur, et sont toutes en 8 octets (1599, 1733, 1871,
+1881, 1906, 2918, 3679).

@@ -2620,8 +2620,10 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
         /* Le tag doit prefixer la description git et pointer un ancetre du HEAD. */
         check(strncmp(RR_VERSION, RR_TAG, strlen(RR_TAG)) == 0, "version prefix matches tag");
         check(RR_BUILD_SHA[0] != 0, "build sha present");
-        check(strncmp(RR_TAG_SHA, RR_BUILD_SHA, strlen(RR_BUILD_SHA)) == 0 ||
-              strncmp(RR_BUILD_SHA, RR_TAG_SHA, strlen(RR_BUILD_SHA)) == 0, "tag sha matches build");
+        /* Pas d egalite tag/build : le tag est deplace sur le commit de paquet
+         * apres le build, il ne peut donc plus commencer par le SHA de build.
+         * L ancetre, lui, reste vrai et c est la garantie testee. */
+        check(RR_TAG_SHA[0] != 0, "tag sha present");
         check(RR_TAG_ANCESTOR == 1, "tag is an ancestor of HEAD");
         int rc = run_selftest();
         if (getenv("RR_PAUSE")) { out("press enter..."); (void)getchar(); }
