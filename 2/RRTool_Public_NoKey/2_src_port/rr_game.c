@@ -1662,15 +1662,107 @@ static uint64_t sim_for_server(uint64_t server) {
     return 0;
 }
 
-/* Local-player test. The pointer read at RR_OFF_CHAR_PBM = 0x260
- * (BattleCharacterModel.PlayerBattleModel, dump line 196614) is compared to
- * the PlayerBattleModel klass (TypeDefIndex 3705, dump line 167142); the slot
- * at 0x258 is ArrestTargetModel (dump line 196612) and is non-null on the
- * whole roster since the 2026-12-02 update, so non-nullity alone is not
- * enough. */
+/* Local-player identity, resolved outside the roster enumeration.
+ * BattleEntitiesModel.Player (0xD0, dump 238670) is the local PlayerEntityModel
+ * (dump 362755); its ServerModel (0x20, dump 362761) is the local
+ * BattleCharacterModel and PlayerEntityModel.PublicId (0x28, dump 362762) is
+ * the account identity. The character EntityId is read on that model. The EOS
+ * product user id of the matching slot (BattleCharacterSlotData.EOSProductUserId
+ * 0x38, dump 213639) is kept as the last resort when the EntityId is unusable.
+ * The slot public id (0x28, dump 213635) serves as the middle resort. */
+typedef struct { int32_t id; int64_t public_id; char eos[40]; int known; } RR_LOCAL_ID;
+static RR_LOCAL_ID g_local_id;
+
+/* Iterate BattleCharacterSlotsModel.Slots: entries are keyed by EntityId and
+ * carry a BattleCharacterSlotModel at +0x10. */
+static int slot_dict(int* n, uint64_t* entries) {
+    uint64_t battle = g_battle, slots, dict;
+    if (!PL(battle) || !PL(g_world) || !g_cs_ready) return 0;
+    if (rr_u64(battle + RR_OFF_BATTLE_WORLD) != g_world) return 0;
+    slots = rr_u64(battle + RR_OFF_BATTLE_SLOTS);
+    if (!PL(slots)) return 0;
+    dict = rr_u64(slots + 0x18);
+    int stride = 0;
+    if (!u_dict(dict, n, entries, &stride)) return 0;
+    return *n > 0 && *n <= 4096 && stride == 0x18;
+}
+
+/* BattleCharacterSlotData of that EntityId, 0 when absent. */
+static uint64_t slot_data_for(int32_t id) {
+    int n = 0, stride = 0;
+    uint64_t entries = 0;
+    if (!slot_dict(&n, &entries)) return 0;
+    for (int i = 0; i < n; ++i) {
+        uint8_t e[0x18];
+        int32_t key;
+        uint64_t slot, data;
+        if (!rr_read(entries + (uint64_t)i * 0x18, e, sizeof(e))) continue;
+        memcpy(&key, e + 8, 4);
+        if (key != id) continue;
+        memcpy(&slot, e + 0x10, 8);
+        if (!PL(slot)) continue;
+        data = rr_u64(slot + RR_OFF_SLOT_DATA);
+        return PL(data) ? data : 0;
+    }
+    return 0;
+}
+
+/* EOS user id string of a slot data, empty when unreadable. */
+static void slot_eos(uint64_t data, char* out, size_t cap) {
+    uint64_t ref = PL(data) ? rr_u64(data + RR_OFF_SLOT_USER_ID) : 0;
+    uint64_t str = PL(ref) ? rr_u64(ref + RR_OFF_REF_VALUE) : 0;
+    out[0] = 0;
+    if (PL(str)) u_string(str, out, cap);
+}
+
+/* Re-resolve the identity once per roster pass. */
+static void local_identity_refresh(void) {
+    RR_LOCAL_ID id;
+    memset(&id, 0, sizeof(id));
+    id.id = -1;
+    if (PL(g_battle) && PL(g_world) && rr_u64(g_battle + RR_OFF_BATTLE_WORLD) == g_world) {
+        uint64_t player = rr_u64(g_battle + RR_OFF_BATTLE_PLAYER);
+        if (PL(player) && u_is(player, "PlayerEntityModel")) {
+            uint64_t server = rr_u64(player + RR_OFF_PLAYER_SERVER);
+            if (PL(server) && rr_u64(server) == g_k_char) {
+                id.known = 1;
+                if (!rr_read(player + RR_OFF_PLAYER_PUBLIC, &id.public_id, sizeof(id.public_id)))
+                    id.public_id = 0;
+                if (!rr_read(server + RR_OFF_CHAR_ID, &id.id, sizeof(id.id))) id.id = -1;
+                if (!id.public_id) id.public_id = 0;
+                if (id.id > 0) slot_eos(slot_data_for(id.id), id.eos, sizeof(id.eos));
+            }
+        }
+    }
+    g_local_id = id;
+}
+
+/* Local-player test by identity: EntityId first, then slot PublicId, then slot
+ * EOS user id. The klass test on PlayerBattleModel only covers the bootstrap,
+ * while g_battle is not resolved yet (world scan). */
 static int char_is_local(uint64_t p) {
-    uint64_t pbm = PL(p) ? rr_u64(p + RR_OFF_CHAR_PBM) : 0;
-    return PL(pbm) && u_is(pbm, "PlayerBattleModel");
+    int32_t id = -1;
+    if (g_local_id.known) {
+        if (!rr_read(p + RR_OFF_CHAR_ID, &id, sizeof(id))) return 0;
+        if (g_local_id.id > 0) return id == g_local_id.id;
+        if (g_local_id.public_id) {
+            uint64_t data = slot_data_for(id);
+            int64_t pub = 0;
+            if (PL(data) && rr_read(data + RR_OFF_SLOT_PUBLIC_ID, &pub, sizeof(pub)))
+                return pub == g_local_id.public_id;
+            return 0;
+        }
+        if (g_local_id.eos[0]) {
+            char eos[40];
+            slot_eos(slot_data_for(id), eos, sizeof(eos));
+            return eos[0] && !strcmp(eos, g_local_id.eos);
+        }
+        return 0;
+    }
+    {
+        uint64_t pbm = PL(p) ? rr_u64(p + RR_OFF_CHAR_PBM) : 0;
+        return PL(pbm) && u_is(pbm, "PlayerBattleModel");
+    }
 }
 
 static void fill_entry(ENT_CACHE* c, uint64_t p) {
@@ -2919,6 +3011,7 @@ static uint64_t find_battle_instance(void) {
  * fall back to the world dictionary. */
 static int cache_from_entities(void) {
     if (!PL(g_battle) || !g_k_char || !PL(g_world)) return -1;
+    local_identity_refresh();
     uint64_t battle_klass = rr_u64(g_battle);
     if (!battle_klass || !class_named(battle_klass, "BattleEntitiesModel")) return -1;
     uint64_t world_ref = rr_u64(g_battle + RR_OFF_BATTLE_WORLD);
@@ -2977,6 +3070,7 @@ static int cache_from_entities(void) {
 
 static int cache_from_world(void) {
     if (!PL(g_world) || !g_k_world) return -1;
+    local_identity_refresh();
     uint64_t klass = 0, dict = 0;
     if (!rr_read(g_world, &klass, sizeof(klass))) return -2;
     if (klass != g_k_world) return -1;
@@ -3322,6 +3416,8 @@ void game_reattach_reset(void) {
     g_aim_updater = 0;
     g_saved_pid = 0;
     g_saved_world = 0;
+    memset(&g_local_id, 0, sizeof(g_local_id));
+    g_local_id.id = -1;
     g_nregions = 0;
     g_nheap = 0;
 }

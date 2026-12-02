@@ -83,7 +83,11 @@
 #define RR_OFF_ENTRY_GAME                0x28u  /* Start.UnityEntry._game */
 #define RR_OFF_GAME_MODEL                0xD0u  /* Game.Game.GameModel */
 #define RR_OFF_GAME_BATTLE               0x10u  /* Game.GameModel._battleModel */
-#define RR_OFF_BATTLE_ENTITIES           0x90u  /* Game.Battle.BattleModel.BattleEntitiesModel */
+#define RR_OFF_BATTLE_ENTITIES           0x90u  /* Game.Battle.BattleModel.BattleEntitiesModel, dump 2026-12-02 line 238701 */
+#define RR_OFF_BATTLE_PLAYER             0xD0u  /* Game.Battle.BattleEntitiesModel.Player (PlayerEntityModel), dump 2026-12-02 line 238670 */
+#define RR_OFF_PLAYER_SERVER             0x20u  /* Game.Battle.Entities.Player.PlayerEntityModel.ServerModel, dump 2026-12-02 line 362761 */
+#define RR_OFF_PLAYER_PUBLIC             0x28u  /* Game.Battle.Entities.Player.PlayerEntityModel.PublicId, dump 2026-12-02 line 362762 */
+#define RR_OFF_SLOT_PUBLIC_ID            0x28u  /* Models.Data.BattleCharacterSlotData.PublicId, dump 2026-12-02 line 213635 */
 #define RR_OFF_BATTLE_CAMERA             0x358u  /* Game.Battle.BattleModel.BattleCameraModel */
 #define RR_OFF_BATTLE_AIM                0x198u  /* Game.Battle.BattleModel.AimTargetModel */
 #define RR_OFF_BATTLE_WORLD              0x60u  /* Game.Battle.BattleEntitiesModel._worldEntitiesModel, dump 2026-12-02 line 238652 */
