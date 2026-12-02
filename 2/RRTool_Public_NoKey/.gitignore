@@ -24,3 +24,10 @@ _licence/SERIE.txt
 _scratch/build_*.txt
 dist/Dreww_*.zip
 dist/Dreww_*/
+
+# Dumps IL2CPP : dump.cs, journal, manifeste et scripts sont suivis, pas les
+# sorties volumineuses regenerees
+_dump/*/DummyDll/
+_dump/*/il2cpp.h
+_dump/*/script.json
+_dump/*/stringliteral.json

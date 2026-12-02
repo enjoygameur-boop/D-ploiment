@@ -2,9 +2,9 @@
  * Supplemental managed instance fields resolved from the Il2CppDumper dump.
  * Ordered from the build's field-offset registration table (fields.csv).
  * Native Unity offsets, generic payloads and method RVAs are not covered.
- * Dump: F:/Game Dev/Rob Run/analysis/dump-20261112
- * GameAssembly.dll SHA-256: 03003754353ff08380dc8e91920f2c77f7977b370d413083acfe9b4bc65c18ab
- * global-metadata.dat SHA-256: 23bed54126a2b89e9c78cfdbd59dc3be2bc14a5817823cf057cde33984618cc9
+ * Dump: 2026-12-02 (_dump/2026-12-02, Il2CppDumper v6.8.2)
+ * GameAssembly.dll SHA-256: 1ACC9A95CCC2FC2A5C4D202B41124B612A63E155A61D83201ED4F1458E4BF2D5
+ * global-metadata.dat SHA-256: 3D8BDF0153E4CB055028AF9064CD380D15D0BE67D9330E6A159FD9B353EFCA60
  */
 #ifndef ROBRUN_SDK_OFFSETS_H
 #define ROBRUN_SDK_OFFSETS_H
