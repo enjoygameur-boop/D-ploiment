@@ -5244,6 +5244,8 @@ int game_is_aiming(void) {
     if (!PL(world) || !PL(local) || rr_u64(world) != g_k_world || rr_u64(local) != g_k_char) return 0;
     uint64_t priv = rr_u64(local + 0x10);
     if (!PL(priv) || !class_named(rr_u64(priv), "BattleCharacterPrivateModel")) return 0;
+    /* BattleCharacterPrivateModel.Aiming, dump line 195465 ; 0x1F0 vise aussi
+     * BattleCharacterModel.RigidBodyEnabled (196586), classe differente. */
     uint64_t aiming = rr_u64(priv + 0x1F0);
     if (!PL(aiming) || !class_named(rr_u64(aiming), "AimingModel")) return 0;
     uint64_t data = rr_u64(aiming + 0x10);
