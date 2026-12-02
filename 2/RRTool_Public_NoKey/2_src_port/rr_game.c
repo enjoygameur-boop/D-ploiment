@@ -1672,7 +1672,9 @@ static uint64_t sim_for_server(uint64_t server) {
  * The slot public id (0x28, dump 213635) serves as the middle resort. */
 typedef struct { int32_t id; int64_t public_id; char eos[40]; int known; } RR_LOCAL_ID;
 static RR_LOCAL_ID g_local_id;
-static uint64_t g_k_pbm;   /* klass PlayerBattleModel, 0 tant qu'inconnu */
+static uint64_t g_k_pbm;   /* klass PlayerBattleModel, 0 tant qu'inconnu.
+                            * u_is resout le nom a chaque appel (rr_unity.c:45-62) :
+                            * le repli etant terminal, le klass est memorise. */
 
 /* Iterate BattleCharacterSlotsModel.Slots: entries are keyed by EntityId and
  * carry a BattleCharacterSlotModel at +0x10. */
