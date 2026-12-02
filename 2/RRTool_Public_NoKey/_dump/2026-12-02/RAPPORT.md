@@ -531,8 +531,8 @@ definis en rr_esp.c. Un log sans cette ligne vient d un autre binaire.
 
 build_port.bat puis build_aio.bat, tous deux BUILD_OK, aucun nouvel avertissement
 (seul C4101 rr_exp.c:963 deja connu). Selftest non lance par consigne.
-_wl.txt regenere apres ces builds : RobRunPort.exe 2555392 952308B8..., RobRunAIO.exe 3264512
-C253DF28....
+_wl.txt regenere apres ces builds (v-test3) : RobRunPort.exe 2555392 790E1967..., RobRunAIO.exe 3264512
+023ECC7F.... Tag v-test3 pose sur le commit de code, le paquet est commite ensuite.
 
 ## Passe 8 - P1 a P6
 
@@ -598,3 +598,16 @@ coherent avec le tag, SHA present. `version.h` est ignore par git.
 `g_k_state` memorise le klass BattleCharacterStateModel au premier succes et les appels suivants
 se reduisent a une egalite (rr_game.c:128-135, usage :1505, :1590, :1895). Vide par
 `local_identity_drop` (rr_game.c:1744).
+### Paquet v-test3
+
+`distrib/v-test3/` : RobRunPort.exe, RobRunAIO.exe, WebView2Loader.dll, _wl.txt, CHANGELOG.md,
+MANIFESTE.sha256. Manifeste sur les cinq fichiers, verifie ligne par ligne. Premier selftest attendu
+avec `version v-test3 tag v-test3` en tete. Memes exclusions que v-test1 et v-test2.
+
+| fichier | SHA-256 |
+|---|---|
+| RobRunPort.exe | 790E1967A92BDE96A473D2726C70E0D3BBAB7A4302753C5BF1520E71E5C4146A |
+| RobRunAIO.exe | 023ECC7FE30687E037555023AC440EE1DD778EBC5EE67A585788C14DAF459764 |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+| _wl.txt | C691498E4BEFD833B6DB9248F5B204CA3C247E5966875D4D70E452D47BEDB693 |
+| CHANGELOG.md | 6E0F186B48F419C85D415A292B25B0FEF079BA6B2B095D2B1640B757AC9D5287 |
