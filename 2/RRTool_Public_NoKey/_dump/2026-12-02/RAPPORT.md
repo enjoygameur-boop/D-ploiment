@@ -501,7 +501,7 @@ l un ni l autre. Tous trois rejettent maintenant un BuiltInModel.
   0x73FBCB remise a zero) ; aucun `movdqu` a 0xD0 ; aucun store du retour de CreatePlayer.
 
 Limite definitive : le setter est inline partout, la valeur vient d un appelant que ni E8/E9/FF15 ni
-les stores ne nomment. H1 reste nommee et n est plus instruite.
+les stores ne nomment. Le slot 7 des huit sites est un lookup, pas la fabrique (voir passe 8).
 
 ### P4. Distrib v-test2
 
@@ -533,3 +533,68 @@ build_port.bat puis build_aio.bat, tous deux BUILD_OK, aucun nouvel avertissemen
 (seul C4101 rr_exp.c:963 deja connu). Selftest non lance par consigne.
 _wl.txt regenere apres ces builds : RobRunPort.exe 2555392 952308B8..., RobRunAIO.exe 3264512
 C253DF28....
+
+## Passe 8 - P1 a P6
+
+### P1. RR_OFF_CHAR_STATE - nature du champ
+
+Trois consommateurs, tous en rr_game.c, tous lisant le champ comme pointeur d objet puis
+lisant un champ sur le modele d etat :
+
+| site | usage | extrait |
+|---|---|---|
+| rr_game.c:1505 | hidden_object_find | `state = rr_u64(character + RR_OFF_CHAR_STATE); if (!state_model(state)) return 0; hidden = rr_u64(state + RR_OFF_STATE_HIDDEN);` |
+| rr_game.c:1590 | rr_char_is_knocked | `state = rr_u64(character + RR_OFF_CHAR_STATE); if (!state_model(state)) return 0; model = rr_u64(state + RR_OFF_CHAR_KNOCK_MODEL);` |
+| rr_game.c:1895 | fill_entry, mort | `state = rr_u64(p + RR_OFF_CHAR_STATE); if (state_model(state)) { dm = rr_u64(state + RR_OFF_STATE_ISDEAD); ... }` |
+
+Aucun site ne compare la valeur d etat. Le champ est BattleCharacterModel.StateModel, 0x1E8,
+dump.cs:196584 : pointeur, jamais entier. Rien a corriger sur la nature, seule la resolution de
+klass a change (P6).
+
+
+### P2. dead - defaut et consommateurs
+
+`fill_entry` commence par `memset(c, 0, sizeof(*c));` (rr_game.c:1824) : `dead` est nul a
+l allocation, aucune remise a zero explicite n est necessaire.
+
+Consommateurs : rr_draw.c:42 (couleur de mort), :98 (cache de rendu), :225 (recopie du cache),
+:365 (point de radar), :549 et :668 (panneaux) ; rr_aim.c:34 (rejet de visee) ; rr_esp.c:758
+(hachage de rendu), :1268 (sonde), :2111 (filtre de sortie). Tous l apparentent a une donnee de
+rendu et de selection : le champ est maintenu.
+
+### P3. H1 - les huit sites virtuels
+
+| site | origine de RSI | type en RCX | retour du slot 7 |
+|---|---|---|---|
+| 0x6DFCFC | prologue `48 8B F2` en 0x6DFC8A, RSI = 2e argument | `[rbx+8]`, objet non type statiquement | valeur en RAX, renvoyee par la fonction |
+| 0x6F93CA | `49 8B 04 24` puis `48 8B D6`, RSI du prologue | `[r12]` | enchaine sur un autre appel virtuel |
+| 0x6FBE2B | meme forme, RSI du prologue | `[r14]` | idem |
+| 0x6FD41A | `48 8B D7` | `[rdi]` | branche alternative slot 6 |
+| 0x6FDCB6 | RSI du prologue | `[rcx]` derive de `this` | `test eax,eax` puis 0/1/2 |
+| 0x6FE54A | `48 8B D7` | `[rcx]` | `cmp eax,-1` |
+| 0x6FE618 | RSI du prologue | `[rcx]` | consommateur de l entier |
+| 0x6FE7D3 | RSI du prologue | `[rcx]` | `cmp eax,-1` puis `mov [r14],al` |
+
+Le slot 7 rend un entier avec sentinelle -1 et un `out` en R8 sur trois sites : c est un lookup
+type `TryGet`, pas `CreatePlayer`. Le slot 7 de la vtable de BattleEntitiesModel est bien
+CreatePlayer (dump.cs:238715), mais les huit sites ne passent pas par cette vtable.
+
+Conclusion : RSI est le 2e argument de la methode porteuse, pas un id de joueur. H1 reste non
+tranchee et la limite de la passe 7 est corrigee (le slot 7 y etait presente comme la fabrique).
+### P4. Manifeste
+
+MANIFESTE.sha256 couvre desormais tous les fichiers du paquet : binaires, _wl.txt et
+CHANGELOG.md. Il ne se couvre pas lui-meme. La portee est ecrite dans le CHANGELOG.
+
+### P5. Version derivee de git
+
+`build_port.bat` exige un tag exact sur HEAD (`git describe --tags --exact-match`), echoue sinon,
+puis genere `2_src_port/version.h` depuis `git describe --tags --dirty` et le SHA court. Le
+selftest affiche version, tag et SHA en premiere ligne, puis deux controles : prefixe de version
+coherent avec le tag, SHA present. `version.h` est ignore par git.
+
+### P6. Cache du klass d etat
+
+`g_k_state` memorise le klass BattleCharacterStateModel au premier succes et les appels suivants
+se reduisent a une egalite (rr_game.c:128-135, usage :1505, :1590, :1895). Vide par
+`local_identity_drop` (rr_game.c:1744).

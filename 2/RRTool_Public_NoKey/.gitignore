@@ -31,3 +31,6 @@ _dump/*/DummyDll/
 _dump/*/il2cpp.h
 _dump/*/script.json
 _dump/*/stringliteral.json
+
+# Version generee au build
+2_src_port/version.h

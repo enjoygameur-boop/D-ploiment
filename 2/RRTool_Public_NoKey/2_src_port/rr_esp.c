@@ -1033,9 +1033,9 @@ static int run_dump(const char* args) {
 }
 
 static int g_fail = 0;
-/* Version affichee par le selftest, premiere ligne de sa sortie. */
-#define RR_VERSION "0.2-test"
-#define RR_TAG     "v-test2"
+/* Version affichee par le selftest, premiere ligne de sa sortie. version.h est
+ * genere par build_port.bat depuis git describe et le tag exact du HEAD. */
+#include "version.h"
 
 static void check(int cond, const char* what) {
     out("  [%s] %s\n", cond ? "PASS" : "FAIL", what);
@@ -2615,8 +2615,11 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     }
     if (mode_test) {
         out_open("selftest.log");
-        out("RobRunESP selftest version %s tag %s build " __DATE__ " " __TIME__ "\n",
-            RR_VERSION, RR_TAG);
+        out("RobRunESP selftest version %s tag %s sha %s build " __DATE__ " " __TIME__ "\n",
+            RR_VERSION, RR_TAG, RR_BUILD_SHA);
+        /* Le tag doit prefixer la description git : sinon version.h est perime. */
+        check(strncmp(RR_VERSION, RR_TAG, strlen(RR_TAG)) == 0, "version prefix matches tag");
+        check(RR_BUILD_SHA[0] != 0, "build sha present");
         int rc = run_selftest();
         if (getenv("RR_PAUSE")) { out("press enter..."); (void)getchar(); }
         out_close();

@@ -122,6 +122,18 @@ static DWORD    g_last_scan = 0;
 static uint64_t g_anchor = 0;       /* first character of the last scan    */
 static char     g_status[256] = "idle";
 
+/* Klass BattleCharacterStateModel, memorise au premier succes. u_is resout le
+ * nom a chaque appel (rr_unity.c:45-62) ; le modele d etat est lu a chaque
+ * entree. Vide avec l identite. */
+static uint64_t g_k_state;
+static int state_model(uint64_t state) {
+    if (!PL(state)) return 0;
+    if (g_k_state) return rr_u64(state) == g_k_state;
+    if (!u_is(state, "BattleCharacterStateModel")) return 0;
+    g_k_state = u_klass(state);
+    return 1;
+}
+
 typedef struct { float p[4], q[4], s[4]; } MESH_TRS;
 typedef struct {
     uint64_t obj, tr, skel;
@@ -1491,7 +1503,7 @@ static int hidden_object_find(uint64_t character, HIDE_OBJECT* out) {
     uint64_t world = g_world;
     if (!PL(world) || rr_u64(world) != g_k_world) return 0;
     uint64_t state = rr_u64(character + RR_OFF_CHAR_STATE);
-    if (!u_is(state, "BattleCharacterStateModel")) return 0;
+    if (!state_model(state)) return 0;
     uint64_t hidden = rr_u64(state + RR_OFF_STATE_HIDDEN);
     if (!u_is(hidden, "CharacterHideObjectStateModel")) return 0;
     uint64_t data = rr_u64(hidden + RR_OFF_HIDDEN_ID_DATA);
@@ -1576,7 +1588,7 @@ int rr_char_is_knocked(uint64_t character)
 
     if (!character) return 0;
     state = rr_u64(character + RR_OFF_CHAR_STATE);
-    if (!state || !PL(state) || !u_is(state, "BattleCharacterStateModel")) return 0;
+    if (!state_model(state)) return 0;
 
     model = rr_u64(state + RR_OFF_CHAR_KNOCK_MODEL);
     if (!model || !PL(model)) return 0;
@@ -1729,6 +1741,7 @@ static void local_identity_drop(void) {
     memset(&g_local_id, 0, sizeof(g_local_id));
     g_local_id.id = -1;
     g_k_pbm = 0;
+    g_k_state = 0;
 }
 
 /* Re-resolve the identity once per roster pass. */
@@ -1880,7 +1893,7 @@ static void fill_entry(ENT_CACHE* c, uint64_t p) {
      * pointer (dump 196522), never a bool. */
     {
         uint64_t state = rr_u64(p + RR_OFF_CHAR_STATE);
-        if (PL(state) && u_is(state, "BattleCharacterStateModel")) {
+        if (state_model(state)) {
             uint64_t dm = rr_u64(state + RR_OFF_STATE_ISDEAD);
             uint8_t b = 0;
             if (PL(dm) && rr_read(dm + RR_OFF_PRIM_VALUE, &b, 1)) c->dead = b ? 1 : 0;
