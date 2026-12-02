@@ -1737,30 +1737,47 @@ static void local_identity_refresh(void) {
     g_local_id = id;
 }
 
-/* Local-player test by identity: EntityId first, then slot PublicId, then slot
- * EOS user id. The klass test on PlayerBattleModel only covers the bootstrap,
- * while g_battle is not resolved yet (world scan). */
+/* Local-player test by identity. Each level is only traversed when its local
+ * value is usable: EntityId above zero, non-zero slot PublicId, non-empty EOS
+ * user id. Every dereference carries its own PL guard. When no level can be
+ * evaluated at all, the PlayerBattleModel klass is the permanent last resort.
+ * A negative verdict is only returned when a level was actually compared. */
 static int char_is_local(uint64_t p) {
     int32_t id = -1;
-    if (g_local_id.known) {
-        if (!rr_read(p + RR_OFF_CHAR_ID, &id, sizeof(id))) return 0;
-        if (g_local_id.id > 0) return id == g_local_id.id;
-        if (g_local_id.public_id) {
-            uint64_t data = slot_data_for(id);
-            int64_t pub = 0;
-            if (PL(data) && rr_read(data + RR_OFF_SLOT_PUBLIC_ID, &pub, sizeof(pub)))
-                return pub == g_local_id.public_id;
-            return 0;
-        }
-        if (g_local_id.eos[0]) {
-            char eos[40];
-            slot_eos(slot_data_for(id), eos, sizeof(eos));
-            return eos[0] && !strcmp(eos, g_local_id.eos);
-        }
-        return 0;
+    int compared = 0;
+
+    if (!PL(p)) return 0;
+
+    /* Level 1: EntityId, when the local id is assigned. */
+    if (g_local_id.known && g_local_id.id > 0 &&
+        rr_read(p + RR_OFF_CHAR_ID, &id, sizeof(id)) && id > 0) {
+        compared = 1;
+        if (id == g_local_id.id) return 1;
     }
+
+    /* Level 2: slot PublicId, when the local public id is non-zero. */
+    if (g_local_id.known && g_local_id.public_id) {
+        uint64_t data = id > 0 ? slot_data_for(id) : 0;
+        int64_t pub = 0;
+        if (PL(data) && rr_read(data + RR_OFF_SLOT_PUBLIC_ID, &pub, sizeof(pub))) {
+            compared = 1;
+            if (pub && pub == g_local_id.public_id) return 1;
+        }
+    }
+
+    /* Level 3: slot EOS user id, when the local string is non-empty. */
+    if (g_local_id.known && g_local_id.eos[0]) {
+        char eos[40];
+        slot_eos(id > 0 ? slot_data_for(id) : 0, eos, sizeof(eos));
+        if (eos[0]) {
+            compared = 1;
+            if (!strcmp(eos, g_local_id.eos)) return 1;
+        }
+    }
+
+    if (compared) return 0;
     {
-        uint64_t pbm = PL(p) ? rr_u64(p + RR_OFF_CHAR_PBM) : 0;
+        uint64_t pbm = rr_u64(p + RR_OFF_CHAR_PBM);
         return PL(pbm) && u_is(pbm, "PlayerBattleModel");
     }
 }
