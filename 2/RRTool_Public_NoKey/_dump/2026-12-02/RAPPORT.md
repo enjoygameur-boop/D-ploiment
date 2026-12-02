@@ -25,8 +25,13 @@ chaque personnage local (« You » partout, ESP sans Self).
 | Offset | Ancienne valeur | Nouvelle valeur | Ligne de dump | Fichier:ligne |
 |---|---|---|---|---|
 | RR_OFF_CHAR_PBM | 0x258 | 0x260 | 196614 | 2_src_port/robrun_offsets.h:48 |
-| test local fill_entry | non-nullite | non-nullite + classe PlayerBattleModel | 196614, 167142 | 2_src_port/rr_game.c:1665-1673, 1681 |
-| test local world_scan_thread | non-nullite | idem via char_is_local() | 196614 | 2_src_port/rr_game.c:2505 |
+| test local fill_entry | non-nullite | classe PlayerBattleModel sur 0x260 | 196614, 167142 | 2_src_port/rr_game.c:1774 |
+| decision locale | test de classe | identite : EntityId, puis PublicId de slot, puis EOS de slot | 238670, 362761, 362762, 213635 | 2_src_port/rr_game.c:1743-1770 |
+| rafraichissement identite | aucune | local_identity_refresh() une fois par passe | 238670 | 2_src_port/rr_game.c:3014, 3073 |
+| remise a zero | aucune | memset au reattachement | 362762 | 2_src_port/rr_game.c:3419 |
+| RR_OFF_BATTLE_PLAYER / PLAYER_SERVER / PLAYER_PUBLIC / SLOT_PUBLIC_ID | absentes | 0xD0 / 0x20 / 0x28 / 0x28 | 238670 / 362761 / 362762 / 213635 | 2_src_port/robrun_sdk_offsets.h:87-90 |
+| EXP_DLY2B_RVA / EXP_DLY3B_RVA | absentes | 0xA6914C / 0xA6917E, seconde copie patchee | 307629 | 2_src_port/rr_exp.c:1038-1039 |
+| test local world_scan_thread | non-nullite | idem via char_is_local() | 196614 | 2_src_port/rr_game.c:2598 |
 | RR_OFF_CHAR_INVEH | 0x1C8 | 0x1D0 | 196578 | 2_src_port/robrun_sdk_offsets.h:33 |
 | RR_OFF_CHAR_STATE | 0x1E0 | 0x1E8 | 196584 | 2_src_port/robrun_sdk_offsets.h:34 |
 | RR_OFF_CHAR_STANCE | 0x1F0 | 0x1F8 | 196588 | 2_src_port/robrun_offsets.h:47 |
@@ -44,6 +49,84 @@ Octets d origine verifies sur le nouveau binaire (sondes rva_scan.txt, ctx.txt) 
 get F3 0F 10 41 58 C3, set F3 0F 11 49 58 C3, dly1 F3 0F 5F 83 A0 00 00 00,
 dly2 F3 0F 5F 53 38, dly3 F3 0F 5F 53 3C. Identiques aux constantes EXP_*_ORIG.
 
+
+## Point 1 - point d application du test
+
+Etat lu avant : `c->local = char_is_local(p);` puis, dans char_is_local,
+`uint64_t pbm = PL(p) ? rr_u64(p + RR_OFF_CHAR_PBM) : 0;` et
+`return PL(pbm) && u_is(pbm, "PlayerBattleModel");`.
+RR_OFF_CHAR_PBM vaut 0x260 (robrun_offsets.h:49, dump 196614) et le klass compare est bien
+PlayerBattleModel (167142). Il ne restait donc aucun 0x258 ni ArrestTargetModel dans le test.
+Aucun correctif de code n etait du, seul le commentaire a ete fige sur ces references (commit
+f63c535).
+
+## Point 2 - frontiere du decalage et re-audit
+
+Point d'insertion : le champ neuf `BattleCharacterModel.Nickname` a **0x1C0**, dump.cs:196574.
+Il n existait pas dans le dump precedent (out_robrun, 104 champs ; nouvelle build 105 champs) et
+decale de +8 tous les champs suivants jusqu a `TimeFalling` 0x350, fin de classe. Les 54 champs
+au-dessous de 0x1C0 n ont pas bouge.
+
+Verification exhaustive : aucun champ decale n a de constante dans les en-tetes, sauf les quatre
+deja corrigees (InVehicle, StateModel, BattleStance, PlayerBattleModel). Aucune regression
+restante. Les 51 champs de la zone decalee sont listes ci-dessous avec leur statut.
+
+| # | offset actuel | champ | en-tete | statut | ligne de dump |
+|---|---|---|---|---|---|
+| 55 | 0x1C0 | Nickname | aucune | point d insertion (champ neuf) | 196574 |
+| 56 | 0x1C8 | WeaponClickTickIndex | aucune | identique | 196576 |
+| 57 | 0x1D0 | InVehicleModel | RR_OFF_CHAR_INVEH = 0x1D0 | corrige | 196578 |
+| 58 | 0x1D8 | CarInput | aucune | identique | 196580 |
+| 59 | 0x1E0 | HelicopterInput | aucune | identique | 196582 |
+| 60 | 0x1E8 | StateModel | RR_OFF_CHAR_STATE = 0x1E8 | corrige | 196584 |
+| 61 | 0x1F0 | RigidBodyEnabled | aucune | identique | 196586 |
+| 62 | 0x1F8 | BattleStanceModel | RR_OFF_CHAR_STANCE = 0x1F8 | corrige | 196588 |
+| 63 | 0x200 | ArmedModel | aucune | identique | 196590 |
+| 64 | 0x208 | IsBackgroundReload | aucune | identique | 196592 |
+| 65 | 0x210 | Role | aucune | identique | 196594 |
+| 66 | 0x218 | RestoreHealthModel | aucune | identique | 196596 |
+| 67 | 0x220 | ChangeRoleTickIndexModel | aucune | identique | 196598 |
+| 68 | 0x228 | DeserterModel | aucune | identique | 196600 |
+| 69 | 0x230 | DesiredYawModel | aucune | identique | 196602 |
+| 70 | 0x238 | CustomizationModel | aucune | identique | 196604 |
+| 71 | 0x240 | CustomizationVersionModel | aucune | identique | 196606 |
+| 72 | 0x248 | AoiModel | aucune | identique | 196608 |
+| 73 | 0x250 | SurrenderCommandModel | aucune | identique | 196610 |
+| 74 | 0x258 | ArrestTargetModel | aucune | identique | 196612 |
+| 75 | 0x260 | PlayerBattleModel | RR_OFF_CHAR_PBM = 0x260 | corrige | 196614 |
+| 76 | 0x268 | BecomeRobberModel | aucune | identique | 196616 |
+| 77 | 0x270 | RobberInventoryCostModel | aucune | identique | 196618 |
+| 78 | 0x278 | ThreatenTs | aucune | identique | 196620 |
+| 79 | 0x280 | LootNotification | aucune | identique | 196622 |
+| 80 | 0x288 | ShotDebugInfoModel | aucune | identique | 196624 |
+| 81 | 0x290 | MeleeAttackModel | aucune | identique | 196626 |
+| 82 | 0x298 | CenterPosition | aucune | identique | 196628 |
+| 83 | 0x2A0 | KnockoutModel | aucune | identique | 196630 |
+| 84 | 0x2A8 | RevivalModel | aucune | identique | 196632 |
+| 85 | 0x2B0 | SubscribeEntities | aucune | identique | 196634 |
+| 86 | 0x2B8 | RoleTimeModel | aucune | identique | 196636 |
+| 87 | 0x2C0 | ClientNotifications | aucune | identique | 196638 |
+| 88 | 0x2C8 | BreakColliderModel | aucune | identique | 196640 |
+| 89 | 0x2D0 | CopCustomizeModel | aucune | identique | 196642 |
+| 90 | 0x2D8 | KnockdownModel | aucune | identique | 196644 |
+| 91 | 0x2E0 | KnockdownLeaveStateModel | aucune | identique | 196646 |
+| 92 | 0x2E8 | EmotionModel | aucune | identique | 196648 |
+| 93 | 0x2F0 | CargoModel | aucune | identique | 196650 |
+| 94 | 0x2F8 | ValidationModel | aucune | identique | 196652 |
+| 95 | 0x300 | BlindedEffectModel | aucune | identique | 196654 |
+| 96 | 0x308 | YawTowardsWorldObjectsModel | aucune | identique | 196656 |
+| 97 | 0x310 | CurrentWeaponSkin | aucune | identique | 196658 |
+| 98 | 0x318 | SurrenderStateModel | aucune | identique | 196660 |
+| 99 | 0x320 | CapsuleColliderParams | aucune | identique | 196662 |
+| 100 | 0x328 | ImmuneStateModel | aucune | identique | 196664 |
+| 101 | 0x330 | IsLeftShoulderView | aucune | identique | 196666 |
+| 102 | 0x338 | HasMovementIntention | aucune | identique | 196668 |
+| 103 | 0x340 | BribeModel | aucune | identique | 196670 |
+| 104 | 0x348 | ProlongedInteractionModel | aucune | identique | 196672 |
+| 105 | 0x350 | TimeFalling | aucune | identique | 196674 |
+
+Sondes : _dump/2026-12-02/bcm_diff.txt (comparaison champ a champ ancien dump contre nouveau) et
+bcm_diff.ps1, table_p2.ps1, table_p2.md.
 
 ## Verifie sans changement
 
@@ -73,20 +156,27 @@ dly2 F3 0F 5F 53 38, dly3 F3 0F 5F 53 3C. Identiques aux constantes EXP_*_ORIG.
 
 Les deux liens de monde sont confirmes simultanement. Aucune valeur de RR_OFF_BATTLE_WORLD ni
 RR_OFF_BATTLE_WORLD_B n a bouge ; seul le commentaire de rr_game.h:34-41 cite le dump.
-Le site rr_game.c:5133 (priv + 0x1F0) vise BattleCharacterPrivateModel.Aiming, autre classe,
+Le site rr_game.c:5230 (priv + 0x1F0) vise BattleCharacterPrivateModel.Aiming, autre classe,
 et reste juste (dump 195340, champ 0x1F0).
+
+Controle de frontiere sur ce tableau : tous les champs de BattleCharacterModel qui y figurent
+(ID 0x38, DATA 0x40, TRANSFORM 0x58, REPL_TRANSFORM 0x60, ISDEAD 0xF0, SKELETON 0x138,
+WEAPON 0x150, CROUCH 0x160) sont situes avant le point d insertion 0x1C0, donc reellement
+inchanges. Les champs de la zone decalee sont couverts par le tableau du point 2.
 
 ## UNRESOLVED
 
+Points 1, 2 et 5 tranches. Reste, limite aux points 3 et 4 :
+
 | Point | Raison |
 |---|---|
-| dly2/dly3 : seconde copie identique dans InventoryItemIconRevealFxView.ApplyMaterialProperties (0xA6914C et 0xA6917E) | Le code ne patche qu un site par dly. La paire retenue (0xA693C2/0xA693F4) occupe les memes deltas relatifs que l ancien build (ApplySettings 0xA5E530 + 0x1F2/0x224). Si le rendu emprunte l autre copie, le correctif reste partiel. |
-| PlayerBattleModel sur les joueurs distants | Le dump ne donne pas les corps de methode ; AddBattleCharacter (238770) recoit un PlayerBattleModel mais rien ne dit que les distants passent null. Si le jeu les renseigne, le test de classe reste insuffisant. |
-| RR_OFF_PHASE_KNOCKEDOUT 0x08 | Blob statique de KnockoutPhaseDescription, non tranche par le dump (valeur deja marquee non prouvee). |
-| Validite des patches fast scan a l execution | Verification statique seulement : octets d origine concordants, effet non teste en jeu. |
-| _wl.txt pour RobRunAIO.exe | _wl.txt ne porte toujours pas RobRunAIO.exe alors que le binaire est reconstruit. |
+| 3 - branches de repli de l identite (PublicId de slot, EOS de slot) | Statiquement construites sur des champs certains (213635, 213639) mais jamais exercees : il faudrait un cas ou l EntityId local est nul. Le repli de bootstrap sur le klass PlayerBattleModel reste actif tant que g_battle n est pas resolu, donc un roster publie avant resolution garde l ancien comportement. |
+| 3 - BattleEntitiesModel.Player (0xD0) effectivement renseigne | Le dump montre la propriete et son setter (238698) mais pas le corps qui l assigne. Si le jeu la laisse nulle, l identite reste inconnue et le repli de classe s applique. Mesure en jeu hors perimetre. |
+| 4 - seconde copie de dly2/dly3 patchee sans preuve d execution | Les deux copies sont identiques sur 32 octets (2 et 4 octets ne differant que par des deplacements d appel, dly_sites.txt) et les deltas concordent, donc les deux sont patchees. Rien ne dit laquelle tourne a l ecran ; patcher les deux est sans effet de bord puisque le motif est identique. |
 
 ## Construction
 
 build_port.bat puis build_aio.bat, tous deux BUILD_OK, aucun nouvel avertissement
 (seul C4101 rr_exp.c:963 deja connu). Selftest non lance par consigne.
+_wl.txt porte RobRunPort.exe 2554880 8B6050D1... et RobRunAIO.exe 3264000 33940039...,
+regeneres apres ces deux builds.
