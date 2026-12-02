@@ -164,19 +164,127 @@ Controle de frontiere sur ce tableau : tous les champs de BattleCharacterModel q
 WEAPON 0x150, CROUCH 0x160) sont situes avant le point d insertion 0x1C0, donc reellement
 inchanges. Les champs de la zone decalee sont couverts par le tableau du point 2.
 
-## UNRESOLVED
+## Passe 3 - A a G
 
-Points 1, 2 et 5 tranches. Reste, limite aux points 3 et 4 :
+### A. Gardes nul-nul
+
+Avant : niveau 1 teste `g_local_id.id > 0` mais `return id == g_local_id.id` et `return 0` sur
+les niveaux 2 et 3 des qu un des deux est absent, et un EntityId local a 0 validait un id lu a 0.
+
+Apres, extrait complet :
+
+```c
+static int char_is_local(uint64_t p) {
+    int32_t id = -1;
+    int compared = 0;
+
+    if (!PL(p)) return 0;
+
+    /* Level 1: EntityId, when the local id is assigned. */
+    if (g_local_id.known && g_local_id.id > 0 &&
+        rr_read(p + RR_OFF_CHAR_ID, &id, sizeof(id)) && id > 0) {
+        compared = 1;
+        if (id == g_local_id.id) return 1;
+    }
+
+    /* Level 2: slot PublicId, when the local public id is non-zero. */
+    if (g_local_id.known && g_local_id.public_id) {
+        uint64_t data = id > 0 ? slot_data_for(id) : 0;
+        int64_t pub = 0;
+        if (PL(data) && rr_read(data + RR_OFF_SLOT_PUBLIC_ID, &pub, sizeof(pub))) {
+            compared = 1;
+            if (pub && pub == g_local_id.public_id) return 1;
+        }
+    }
+
+    /* Level 3: slot EOS user id, when the local string is non-empty. */
+    if (g_local_id.known && g_local_id.eos[0]) {
+        char eos[40];
+        slot_eos(id > 0 ? slot_data_for(id) : 0, eos, sizeof(eos));
+        if (eos[0]) {
+            compared = 1;
+            if (!strcmp(eos, g_local_id.eos)) return 1;
+        }
+    }
+
+    if (compared) return 0;
+    {
+        uint64_t pbm = rr_u64(p + RR_OFF_CHAR_PBM);
+        return PL(pbm) && u_is(pbm, "PlayerBattleModel");
+    }
+}
+```
+
+Chaque niveau exige sa valeur locale non nulle ou non vide. Chaque deref porte son PL. Repli
+de classe permanent quand aucun niveau n a pu comparer (commit 33eb71c).
+
+### B. Semantique de Player 0xD0 - HYPOTHESE NOMMEE
+
+Recensement des candidats :
+
+| Candidat | Offset | Ligne | Portee |
+|---|---|---|---|
+| BattleEntitiesModel.Player (PlayerEntityModel) | 0xD0 | 238670 | propriete de l interface IBattleEntitiesModel (247953), voisine de SelfPlot (238672, 247954) |
+| BattleModel.PlayerBattleModel | 0x4A0 | 239609 | modele de session, pas d EntityId ; sa Data (216935 suite) ne porte que CopPublicId 0x40, specifique au role policier |
+| BattleEntitiesModel.EntityModels | 0xE0 | 238674 | dictionnaire complet, pas de marqueur local |
+| aucun LocalPlayer, ControlledEntity, index de roster | — | — | absents du dump sous ces noms |
+
+Aucun candidat n est plus sur : Player est le seul a mener directement a un EntityId, et le
+dictionnaire de session ne fournit pas d identifiant exploitable. Player est donc conserve, mais
+la semantique n est pas prouvee par le dump. **Hypothese nommee H1** : `BattleEntitiesModel.Player`
+designe le joueur local, par analogie avec `SelfPlot` porte par le meme objet et par le contrat
+d interface `Player` / `SelfPlot` (247953-247954). Renseignement hors partie : rien ne l exclut,
+mais rien ne le prouve non plus ; le garde `PL(g_battle)` et le controle de classe PlayerEntityModel
+empechent une lecture hors partie de produire une identite fausse, et la fenetre retombe alors
+sur le repli de classe.
+
+### C. Litteraux inline 0x1C0-0x350
+
+Recensement complet dans _dump/2026-12-02/litteraux.txt (7 occurrences). Un seul est un offset :
+rr_game.c:5247 `priv + 0x1F0`. Classe reelle : BattleCharacterPrivateModel.Aiming (dump 195465),
+classe non decalee, acces prive valide, precede d un controle de classe en 5246. Non corrige,
+commentaire ajoute. Les six autres sont des tailles de tampon ou bornes de balayage (0x200), pas
+des offsets : rr_game.c:1005, 1007 ; rr_esp.c:1272, 1279, 1283. Le septieme est un commentaire
+(0x276).
+
+### D. Fenetre de bootstrap
+
+`g_battle` vient de la chaine UnityEntry (`entry_roots_class` via `game_init`, 5163 et 5215) ou de
+`battle_scan` qui part du monde et cherche BattleEntitiesModel dont `_worldEntitiesModel` (0x60,
+dump 238652) vaut le monde. Aucun des deux ne relit le roster : pas de circularite.
+Fenetre bornee : du rattachement jusqu au premier `local_identity_refresh` reussi sur un battle
+concordant. Pendant la fenetre, les trois niveaux sont indisponibles et le repli de classe repond.
+La fenetre se rouvre a chaque changement de monde puisque l identite est remise a zero.
+
+### E. Chevauchement des patches
+
+Ecritures de 5 octets pour dly2 et dly3, 8 pour dly1. Les sites dly2/dly3 sont espaces de 0x32,
+tres au-dessus de 5 : aucun chevauchement, ordre d application et de restauration indifferent.
+Point clos.
+
+### F. Point de decision unique
+
+`rr_local_player()` lit `g_cache[i].local`, drapeau pose par `fill_entry` via `char_is_local()`.
+Aucun test de type separe, donc aucune divergence possible. Commentaire ajoute sur le lecteur.
+
+### G. Invalidations
+
+Chemins recenses et couverts : roster d un monde recycle (rr_game.c:2177), nouveau monde adopte
+par la chaine d entree (2267), monde invalide remplace (2304), nouveau monde par
+`find_world_instance` (2349), reattachement (3453), `game_init` (5153). Tous appellent
+`local_identity_drop()`. Le refresh par passe (3014, 3073) re-resout ensuite l identite.
+
+## UNRESOLVED
 
 | Point | Raison |
 |---|---|
-| 3 - branches de repli de l identite (PublicId de slot, EOS de slot) | Statiquement construites sur des champs certains (213635, 213639) mais jamais exercees : il faudrait un cas ou l EntityId local est nul. Le repli de bootstrap sur le klass PlayerBattleModel reste actif tant que g_battle n est pas resolu, donc un roster publie avant resolution garde l ancien comportement. |
-| 3 - BattleEntitiesModel.Player (0xD0) effectivement renseigne | Le dump montre la propriete et son setter (238698) mais pas le corps qui l assigne. Si le jeu la laisse nulle, l identite reste inconnue et le repli de classe s applique. Mesure en jeu hors perimetre. |
-| 4 - seconde copie de dly2/dly3 patchee sans preuve d execution | Les deux copies sont identiques sur 32 octets (2 et 4 octets ne differant que par des deplacements d appel, dly_sites.txt) et les deltas concordent, donc les deux sont patchees. Rien ne dit laquelle tourne a l ecran ; patcher les deux est sans effet de bord puisque le motif est identique. |
+| B - semantique de Player 0xD0 | Hypothese H1, non prouvee par le dump : aucun LocalPlayer ni ControlledEntity concurrent, aucun corps de methode pour voir qui ecrit 0xD0. Si Player designait un joueur observe, l identite suivrait ce joueur. Repli de classe faute de mieux. |
+| B - renseignement hors partie | Aucune preuve que Player soit ecrit en lobby ou en spectateur ; couvert par les gardes, mais non mesure. |
+| A - branche de repli de classe | Reste atteignable en permanence quand aucun niveau ne compare ; elle rend a nouveau tout le roster local si Player est vide et les slots absents. Comportement de secours assume, mesure en jeu hors perimetre. |
 
 ## Construction
 
 build_port.bat puis build_aio.bat, tous deux BUILD_OK, aucun nouvel avertissement
 (seul C4101 rr_exp.c:963 deja connu). Selftest non lance par consigne.
-_wl.txt porte RobRunPort.exe 2554880 8B6050D1... et RobRunAIO.exe 3264000 33940039...,
-regeneres apres ces deux builds.
+_wl.txt regenere apres ces builds : RobRunPort.exe 2554880 9F237C87..., RobRunAIO.exe 3264000
+EBEC97ED....
