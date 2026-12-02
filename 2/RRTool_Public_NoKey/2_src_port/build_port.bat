@@ -34,11 +34,23 @@ if not exist "%WV2%\include\WebView2.h" (
 set "CFLAGS=/nologo /O2 /D_CRT_SECURE_NO_WARNINGS /W3 /MT"
 set "CXXFLAGS=/nologo /O2 /D_CRT_SECURE_NO_WARNINGS /W3 /MT /EHsc"
 
-rem --- version stamp: HEAD must carry an exact tag; a dirty tree is marked dirty
+rem --- version stamp: HEAD must carry an exact tag, itself an ancestor of HEAD
 set "TAG="
 for /f "delims=" %%T in ('git describe --tags --exact-match HEAD 2^>nul') do set "TAG=%%T"
 if not defined TAG (
     echo [ERROR] HEAD has no exact tag - tag it before building.
+    pause
+    exit /b 1
+)
+for /f "delims=" %%S in ('git rev-list -n1 %TAG%') do set "TAGSHA=%%S"
+if not defined TAGSHA (
+    echo [ERROR] tag %TAG% does not resolve.
+    pause
+    exit /b 1
+)
+git merge-base --is-ancestor %TAGSHA% HEAD
+if errorlevel 1 (
+    echo [ERROR] tag %TAG% is not an ancestor of HEAD.
     pause
     exit /b 1
 )
@@ -48,8 +60,8 @@ for /f "delims=" %%B in ('git rev-parse --short HEAD') do set "SHA=%%B"
 >> version.h echo #define RR_VERSION "%DESC%"
 >> version.h echo #define RR_TAG "%TAG%"
 >> version.h echo #define RR_BUILD_SHA "%SHA%"
-
-
+>> version.h echo #define RR_TAG_SHA "%TAGSHA%"
+>> version.h echo #define RR_TAG_ANCESTOR 1
 echo [1/9] rr_esp.c
 cl %CFLAGS% /c rr_esp.c /Fo:rr_esp.obj || goto fail
 cl %CFLAGS% /c licence.c /Fo:licence.obj || goto fail
@@ -100,3 +112,5 @@ exit /b 0
 echo BUILD_FAIL
 exit /b 1
 
+>> version.h echo #define RR_TAG_SHA "%TAGSHA%"
+>> version.h echo #define RR_TAG_DISTANCE %DIST%

@@ -2617,9 +2617,12 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
         out_open("selftest.log");
         out("RobRunESP selftest version %s tag %s sha %s build " __DATE__ " " __TIME__ "\n",
             RR_VERSION, RR_TAG, RR_BUILD_SHA);
-        /* Le tag doit prefixer la description git : sinon version.h est perime. */
+        /* Le tag doit prefixer la description git et pointer un ancetre du HEAD. */
         check(strncmp(RR_VERSION, RR_TAG, strlen(RR_TAG)) == 0, "version prefix matches tag");
         check(RR_BUILD_SHA[0] != 0, "build sha present");
+        check(strncmp(RR_TAG_SHA, RR_BUILD_SHA, strlen(RR_BUILD_SHA)) == 0 ||
+              strncmp(RR_BUILD_SHA, RR_TAG_SHA, strlen(RR_BUILD_SHA)) == 0, "tag sha matches build");
+        check(RR_TAG_ANCESTOR == 1, "tag is an ancestor of HEAD");
         int rc = run_selftest();
         if (getenv("RR_PAUSE")) { out("press enter..."); (void)getchar(); }
         out_close();

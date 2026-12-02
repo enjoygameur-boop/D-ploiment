@@ -611,3 +611,66 @@ avec `version v-test3 tag v-test3` en tete. Memes exclusions que v-test1 et v-te
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
 | _wl.txt | C691498E4BEFD833B6DB9248F5B204CA3C247E5966875D4D70E452D47BEDB693 |
 | CHANGELOG.md | 6E0F186B48F419C85D415A292B25B0FEF079BA6B2B095D2B1640B757AC9D5287 |
+## Passe 9 - P1 a P6
+
+### P1. RR_OFF_PRIM_VALUE
+
+Champ `_value` de `BasePrimitiveData<T>` (classe dump.cs:1973159), porte par les generiques
+fermes `PrimitiveData<T>` / `BoolData` / `IntData` / `ReferenceData`. Preuve de l offset 0x18 :
+constructeur `PrimitiveData<bool>..ctor` a 0x2742F80, instruction `40 88 7B 18`
+(`mov [rbx+0x18], dil`) apres l affectation du serialiseur. Offset juste, aucune correction.
+
+Sites de lecture, tous a +0x18 : rr_game.c:1512 (id de camouflage), :1887 (armure), :1899 (mort),
+:1929 (accroupi), :3247 (valeur de ReferenceData). Les sites de pointeur de reference
+(`RR_OFF_REF_VALUE`, meme valeur) sont en :1599, :1733, :1871, :1881, :1906, :2918, :3679.
+
+### P2. Signature d echec aim
+
+Ajoutee au CHANGELOG : « l aim accroche les corps au sol », origine rr_aim.c:34, ou `p->dead` est
+un critere de rejet de visee.
+
+### P3. Slot reel de CreatePlayer
+
+Aucune table de vtable statique dans le fichier : IL2CPP les construit a l execution, la recherche
+des 8 octets `0x180919930` dans .data rend 0 hit. Le seul index de reference est donc le champ
+`Slot: 7` du dump (dump.cs:238715), soit 7 x 8 = 0x38, ce que les huit sites codent bien.
+
+Les huit sites sont tous sous la premiere methode managed (0x7B9B80), donc dans du code partage
+sans nom dans le dump :
+
+| RVA | code | slot |
+|---|---|---|
+| 0x6DFCFC | partage | 7 (0x38) |
+| 0x6F93CA | partage | 7 |
+| 0x6FBE2B | partage | 7 |
+| 0x6FD41A | partage | 7 |
+| 0x6FDCB6 | partage | 7 |
+| 0x6FE54A | partage | 7 |
+| 0x6FE618 | partage | 7 |
+| 0x6FE7D3 | partage | 7 |
+
+`TryGetPlayerInfo` existe (dump.cs:195096, RVA 0x49E9BD0) mais est prive, non virtuel, prend
+(entityId, out publicId, out nickname, out clanTag), lit le modele de slots a +0x28 et ne lit jamais
+0xD0 : ce n est pas le consommateur cherche.
+
+Conclusion : le slot est confirme par le dump, les appelants restent dans du code partage, et aucun
+TryGet du joueur ne passe par 0xD0. H1 reste non tranchee ; la limite s appuie desormais sur ces
+trois constats.
+
+### P4. Tag et paquet
+
+Procedure ecrite dans BUILD.md, section « Release tagging and package order » : commit de code,
+tag provisoire, build, paquet, commit de paquet, deplacement du tag sur le commit de paquet, puis
+`git describe --tags --exact-match HEAD` qui doit reussir. Le tag porte donc le paquet et laisse le
+commit de code derriere lui.
+
+### P5. Controle du SHA
+
+`build_port.bat` verifie `git merge-base --is-ancestor <tag>` avant de compiler et grave
+`RR_TAG_SHA` et `RR_TAG_ANCESTOR`. Le selftest compare le SHA de build au SHA de tag et exige
+l indicateur d ancetre, au lieu de la seule presence.
+
+### P6. state_model(0)
+
+`state_model` commence par `if (!PL(state)) return 0;` et `PL` exige `>= 0x10000` (rr_unity.h:39) :
+zero rejete avant toute lecture. Commentaire ajoute (rr_game.c:130).

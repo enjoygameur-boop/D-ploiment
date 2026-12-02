@@ -127,7 +127,7 @@ static char     g_status[256] = "idle";
  * entree. Vide avec l identite. */
 static uint64_t g_k_state;
 static int state_model(uint64_t state) {
-    if (!PL(state)) return 0;
+    if (!PL(state)) return 0;      /* rejette aussi le zero, PL exige >= 0x10000 */
     if (g_k_state) return rr_u64(state) == g_k_state;
     if (!u_is(state, "BattleCharacterStateModel")) return 0;
     g_k_state = u_klass(state);
