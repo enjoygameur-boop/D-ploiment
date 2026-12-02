@@ -1023,14 +1023,20 @@ static const uint8_t EXP_SET_ORIG[EXP_SETLEN]  = { 0xF3, 0x0F, 0x11, 0x49, 0x58,
 static const uint8_t EXP_SET_PATCH[EXP_SETLEN] = { 0xC7, 0x41, 0x58, 0x00, 0x00, 0x00, 0x00, 0xC3 };
 
 /* dly1 dans ExternalRestrictedItemViewUpdater.OnUpdate (start 0xA67100,
- * dump line 307788) + 0x1164 ; dly2/dly3 dans
+ * dump line 307788) + 0x1164 ; le motif y est unique.
+ * dly2/dly3 existent en deux copies, dans deux methodes de la meme classe :
  * InventoryItemIconRevealFxView.ApplySettings (start 0xA691D0, dump line
- * 307614) + 0x1F2 et + 0x224. Les memes minss existent aussi dans
- * ApplyMaterialProperties (0xA69050, hits 0xA6914C/0xA6917E) ; la variante
- * historique reste ApplySettings. */
+ * 307614) aux sites A 0xA693C2 / 0xA693F4, et
+ * ApplyMaterialProperties (start 0xA69050, dump line 307629) aux sites B
+ * 0xA6914C / 0xA6917E. Les deltas relatifs sont identiques d une copie a
+ * l autre (0x276 de A vers B pour les deux, 0x32 entre dly2 et dly3 dans
+ * chaque copie), et les octets du motif sont identiques : les deux copies
+ * sont patchees (dly_sites.txt). */
 #define EXP_DLY1_RVA 0xA68264ull
 #define EXP_DLY2_RVA 0xA693C2ull
 #define EXP_DLY3_RVA 0xA693F4ull
+#define EXP_DLY2B_RVA 0xA6914Cull
+#define EXP_DLY3B_RVA 0xA6917Eull
 
 static const uint8_t EXP_DLY1_ORIG[8]  = { 0xF3, 0x0F, 0x5F, 0x83, 0xA0, 0x00, 0x00, 0x00 };
 static const uint8_t EXP_DLY1_PATCH[8] = { 0x0F, 0x57, 0xC0, 0x90, 0x90, 0x90, 0x90, 0x90 };
@@ -1060,7 +1066,7 @@ static int patch_site(uint64_t a, const uint8_t* orig, const uint8_t* pat, int l
 static int exp_patch(void) {
     uint64_t mod = 0;
     uint32_t sz = 0;
-    int a, b, c, d, e;
+    int a, b, c, d, e, f, g;
     if (g_patched) return 1;
     if (!rr_module("GameAssembly.dll", &mod, &sz) || !mod) { elog("module missing"); return 0; }
     elog("module=%llx size=%X", (unsigned long long)mod, sz);
@@ -1070,7 +1076,12 @@ static int exp_patch(void) {
     c = patch_site(mod + EXP_DLY1_RVA, EXP_DLY1_ORIG, EXP_DLY1_PATCH, 8, "dly1");
     d = patch_site(mod + EXP_DLY2_RVA, EXP_DLY2_ORIG, EXP_DLY2_PATCH, 5, "dly2");
     e = patch_site(mod + EXP_DLY3_RVA, EXP_DLY3_ORIG, EXP_DLY3_PATCH, 5, "dly3");
-    if (!a || !b || !c || !d || !e) { if (a || b || c || d || e) g_patched = 1; return 0; }
+    f = patch_site(mod + EXP_DLY2B_RVA, EXP_DLY2_ORIG, EXP_DLY2_PATCH, 5, "dly2b");
+    g = patch_site(mod + EXP_DLY3B_RVA, EXP_DLY3_ORIG, EXP_DLY3_PATCH, 5, "dly3b");
+    if (!a || !b || !c || !d || !e || !f || !g) {
+        if (a || b || c || d || e || f || g) g_patched = 1;
+        return 0;
+    }
     g_patched = 1;
     return 1;
 }
@@ -1085,6 +1096,8 @@ static void exp_unpatch(void) {
     if (rr_write(mod + EXP_DLY1_RVA, EXP_DLY1_ORIG, 8)) elog("unpatched dly1"); else elog("unpatch dly1 fail");
     if (rr_write(mod + EXP_DLY2_RVA, EXP_DLY2_ORIG, 5)) elog("unpatched dly2"); else elog("unpatch dly2 fail");
     if (rr_write(mod + EXP_DLY3_RVA, EXP_DLY3_ORIG, 5)) elog("unpatched dly3"); else elog("unpatch dly3 fail");
+    if (rr_write(mod + EXP_DLY2B_RVA, EXP_DLY2_ORIG, 5)) elog("unpatched dly2b"); else elog("unpatch dly2b fail");
+    if (rr_write(mod + EXP_DLY3B_RVA, EXP_DLY3_ORIG, 5)) elog("unpatched dly3b"); else elog("unpatch dly3b fail");
     g_patched = 0;
 }
 
