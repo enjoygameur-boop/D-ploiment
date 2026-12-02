@@ -750,3 +750,17 @@ d id locale hors roster.
 Aucun site ne lit un booleen sur un type reference ni l inverse, rien a corriger. Les lectures de
 pointeur passent par `RR_OFF_REF_VALUE`, meme valeur, et sont toutes en 8 octets (1599, 1733, 1871,
 1881, 1906, 2918, 3679).
+### Paquet v-test5
+
+`distrib/v-test5/` : cinq fichiers, manifeste complet verifie ligne par ligne. Tag provisoire sur
+2d2ca71, builds, paquet, puis tag deplace sur ce commit de paquet ; 2d2ca71 reste ancetre.
+Premiere ligne du selftest : `RobRunESP selftest version v-test5 tag v-test5 sha 2d2ca71 build ...`,
+qui satisfait les quatre controles (prefixe, SHA present, SHA de tag present, ancetre a 1).
+
+| fichier | SHA-256 |
+|---|---|
+| RobRunPort.exe | 42EB4D079B3346FE7E721C543F58A0D55243774276658B5B8F1D3B135EBD3F9C |
+| RobRunAIO.exe | 438EA625D6DC429EE45F4C1EC2053142557C186A37C358CD66DC70964AC28C5E |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+| _wl.txt | 3A46686D2DA8D7C38A0917DD032A10D96941EAA41342A22C5E74EC70217D3F9F |
+| CHANGELOG.md | 7712BABC50C9912216B90774069415ED5B8F1F939FC5D65AE7EA285E78D60AD9 |
