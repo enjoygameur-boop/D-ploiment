@@ -1715,6 +1715,12 @@ static void slot_eos(uint64_t data, char* out, size_t cap) {
     if (PL(str)) u_string(str, out, cap);
 }
 
+/* Drop the identity when the world is abandoned or replaced. */
+static void local_identity_drop(void) {
+    memset(&g_local_id, 0, sizeof(g_local_id));
+    g_local_id.id = -1;
+}
+
 /* Re-resolve the identity once per roster pass. */
 static void local_identity_refresh(void) {
     RR_LOCAL_ID id;
@@ -1741,7 +1747,15 @@ static void local_identity_refresh(void) {
  * value is usable: EntityId above zero, non-zero slot PublicId, non-empty EOS
  * user id. Every dereference carries its own PL guard. When no level can be
  * evaluated at all, the PlayerBattleModel klass is the permanent last resort.
- * A negative verdict is only returned when a level was actually compared. */
+ * A negative verdict is only returned when a level was actually compared.
+ *
+ * Bootstrap window, bounded: the identity needs g_battle, which comes from the
+ * UnityEntry chain (game_init) or from battle_scan (world -> BattleEntitiesModel)
+ * and never from the roster, so there is no circularity. Until the first
+ * successful local_identity_refresh on a battle matching the current world, all
+ * three levels are unavailable and the klass fallback answers. The window is
+ * re-entered on every world change, because a stale identity is dropped by
+ * g_local_id being reset with the world. */
 static int char_is_local(uint64_t p) {
     int32_t id = -1;
     int compared = 0;
@@ -2160,6 +2174,7 @@ static int instance_scan(uint64_t lo, uint64_t hi) {
         }
         /* A recycled world pointer must never turn into a heap-wide roster. */
         g_world = 0;
+        local_identity_drop();
         if (g_cs_ready) EnterCriticalSection(&g_cache_cs);
         g_ncache = 0;
         g_nvehicles = 0;
@@ -2287,6 +2302,7 @@ static DWORD WINAPI scan_worker(LPVOID p) {
             memset(g_motion, 0, sizeof(g_motion));
             g_cam_obj = 0;
             g_world = 0;
+            local_identity_drop();
             if (PL(was)) g_saved_world = was;
             find_heap_regions();
             g_world = find_world_instance();
@@ -2331,6 +2347,7 @@ static DWORD WINAPI scan_worker(LPVOID p) {
             uint64_t current = find_world_instance();
             if (PL(current) && current != g_world) {
                 g_world = current;
+                local_identity_drop();
                 if (g_cs_ready) EnterCriticalSection(&g_cache_cs);
                 g_nvehicles = 0;
                 if (g_cs_ready) LeaveCriticalSection(&g_cache_cs);
@@ -3433,8 +3450,7 @@ void game_reattach_reset(void) {
     g_aim_updater = 0;
     g_saved_pid = 0;
     g_saved_world = 0;
-    memset(&g_local_id, 0, sizeof(g_local_id));
-    g_local_id.id = -1;
+    local_identity_drop();
     g_nregions = 0;
     g_nheap = 0;
 }
@@ -5133,6 +5149,7 @@ int game_init(void) {
     dlog("init start pid=%u", g_rr_pid);
 
     /* Dynamic discovery: nothing from the previous process is trusted. */
+    local_identity_drop();
     find_heap_regions();
     dlog("regions=%d after %lu ms", g_nregions, (unsigned long)(GetTickCount() - t0));
 
