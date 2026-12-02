@@ -363,8 +363,8 @@ roster sur un battle concordant, soit un cycle d echantillonnage.
 `strcmp` (rr_unity.c:45-62). Le repli etant desormais terminal, il serait appele pour chaque
 entite refusee a chaque passe de roster. La comparaison de klass est donc mise en cache :
 `g_k_pbm` (rr_game.c:1675) memorise le klass PlayerBattleModel au premier succes et les appels
-suivants se reduisent a `rr_u64(pbm) == g_k_pbm` (rr_game.c:1793). Le cache est vide par
-`local_identity_drop` (1724), donc a chaque changement de monde et au reattachement.
+suivants se reduisent a `rr_u64(pbm) == g_k_pbm` (rr_game.c:1798). Le cache est vide par
+`local_identity_drop` (1726), donc a chaque changement de monde et au reattachement.
 
 ## UNRESOLVED
 
@@ -378,5 +378,5 @@ suivants se reduisent a `rr_u64(pbm) == g_k_pbm` (rr_game.c:1793). Le cache est 
 
 build_port.bat puis build_aio.bat, tous deux BUILD_OK, aucun nouvel avertissement
 (seul C4101 rr_exp.c:963 deja connu). Selftest non lance par consigne.
-_wl.txt regenere apres ces builds : RobRunPort.exe 2554880 9F237C87..., RobRunAIO.exe 3264000
-EBEC97ED....
+_wl.txt regenere apres ces builds : RobRunPort.exe 2554880 9AFD4D51..., RobRunAIO.exe 3264000
+5DFB3686....
