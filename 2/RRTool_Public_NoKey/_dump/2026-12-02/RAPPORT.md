@@ -815,3 +815,17 @@ writes=...` dans rr_exp.log.
 |---|---|
 | D1 - desc+0x58 n est pas un float | 0x58 tombe sur IconRevealFxSettings.GlowColor, `PaletteColor` etant une classe (dump.cs:2056080). L ecriture de 0.0f n y couvre que 4 octets d une reference. A trancher en jeu : contenant qui ne s ouvre plus ou couleurs cassees. |
 | D2 - +0x70 inexploitable seul | BattleModel+0x540 est ConstraintSolverData (239649), pas une description. Le candidat est rejete par controle de nom ; si le jeu deplace 0x540, le repli +0x68 reste le seul sur. |
+
+### Paquet v-test6
+
+`distrib/v-test6/` : cinq fichiers, manifeste complet verifie ligne par ligne. Tag provisoire sur
+fe01eba, builds, paquet, tag deplace sur ce commit ; fe01eba reste ancetre. Version gravee
+v-test6-dirty (arbre de travail modifie pendant le build), prefixe conforme.
+
+| fichier | SHA-256 |
+|---|---|
+| _wl.txt | 24ED99E01802B8FC3C0779845CBA5A9BF9B50E40F3FB2B336B66746A99681A00 |
+| CHANGELOG.md | 4A8DFEDFB79908E5034BFC07BB1D61804DFD51186A5C361104B0CAF7A862D1FE |
+| RobRunAIO.exe | BA7385AC0CE0C04BF7120B55E193DA79C993E094840B760E6CD7EE418CD2014E |
+| RobRunPort.exe | 679A09B2BE2CE020BA65D3612269EBA75AFEDFBDEA20748EAC78FC917B7BF8D9 |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
