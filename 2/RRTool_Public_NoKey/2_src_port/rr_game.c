@@ -3457,7 +3457,8 @@ void game_reattach_reset(void) {
 
 /* Address of the local player's BattleCharacterModel, 0 when the roster is not
  * published yet. Read-only view of the cache under the same lock the scan
- * worker uses. */
+ * worker uses. The local flag is the one fill_entry set through char_is_local(),
+ * so this reader carries no separate type test. */
 uint64_t rr_local_player(void) {
     uint64_t obj = 0;
     int i;
