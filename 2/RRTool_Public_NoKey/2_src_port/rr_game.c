@@ -137,7 +137,7 @@ typedef struct {
     int      cham_ready;
     DWORD    mesh_view_at;          /* last fully validated view mapping */
     int32_t  id;
-    int      armor, crouch, local;
+    int      armor, crouch, local, dead;
     int      inveh, vehicle_id;
     float    dist;
     char     role[20];
@@ -945,7 +945,10 @@ void game_chain_diag(FILE* f) {
     }
     if (PL(ue)) {
         uint64_t game = rr_u64(ue + RR_OFF_ENTRY_GAME);
-        uint64_t model = PL(game) ? rr_u64(game + RR_OFF_GAME_MODEL) : 0;
+        /* 0xD8: GameModel (dump 1706247) ; 0xD0 is BuiltInModel (1706245), a
+         * plausible pointer that must not be followed as a GameModel. */
+        uint64_t model = (PL(game) && u_is(game, "Game")) ? rr_u64(game + RR_OFF_GAME_MODEL) : 0;
+        if (PL(model) && !u_is(model, "GameModel")) model = 0;
         uint64_t bm = PL(model) ? rr_u64(model + RR_OFF_GAME_BATTLE) : 0;
         uint64_t be = PL(bm) ? rr_u64(bm + RR_OFF_BATTLE_ENTITIES) : 0;
         uint64_t w1 = PL(be) ? rr_u64(be + RR_OFF_BATTLE_WORLD) : 0;
@@ -1222,7 +1225,9 @@ void game_gom_diag(FILE* f) {
                         fprintf(f, " entry=0x%llX", (unsigned long long)ue);
                         if (PL(ue)) {
                             uint64_t game = rr_u64(ue + RR_OFF_ENTRY_GAME);
-                            uint64_t model = PL(game) ? rr_u64(game + RR_OFF_GAME_MODEL) : 0;
+                            uint64_t model = (PL(game) && u_is(game, "Game"))
+                                ? rr_u64(game + RR_OFF_GAME_MODEL) : 0;
+                            if (PL(model) && !u_is(model, "GameModel")) model = 0;
                             uint64_t bm = PL(model) ? rr_u64(model + RR_OFF_GAME_BATTLE) : 0;
                             uint64_t be = PL(bm) ? rr_u64(bm + RR_OFF_BATTLE_ENTITIES) : 0;
                             uint64_t world = PL(be) ? rr_u64(be + RR_OFF_BATTLE_WORLD) : 0;
@@ -1867,6 +1872,18 @@ static void fill_entry(ENT_CACHE* c, uint64_t p) {
         if (PL(pub)) {
             uint64_t bd = rr_u64(pub + RR_OFF_PUBLIC_ARMOR);
             if (PL(bd)) { uint8_t b = 0; if (rr_read(bd + RR_OFF_PRIM_VALUE, &b, 1)) c->armor = b; }
+        }
+    }
+    /* Death sits on the state model, not on the character: StateModel (0x1E8,
+     * dump 196584) -> _isDeadModel (0x10, dump 195140) -> bool value (+0x18).
+     * The 0xF0 slot of BattleCharacterModel is IsDead, an IPrimitiveModel<bool>
+     * pointer (dump 196522), never a bool. */
+    {
+        uint64_t state = rr_u64(p + RR_OFF_CHAR_STATE);
+        if (PL(state) && u_is(state, "BattleCharacterStateModel")) {
+            uint64_t dm = rr_u64(state + RR_OFF_STATE_ISDEAD);
+            uint8_t b = 0;
+            if (PL(dm) && rr_read(dm + RR_OFF_PRIM_VALUE, &b, 1)) c->dead = b ? 1 : 0;
         }
     }
     uint64_t wm = rr_u64(p + RR_OFF_CHAR_WEAPON);
@@ -5522,6 +5539,7 @@ static int snapshot_read(RR_PLAYER* out, int max, RR_CAMERA* cam) {
         if (snap[i].cham_ready) p->cham_rig = snap[i].cham_native[0];
         p->armor = snap[i].armor;
         p->crouch = snap[i].crouch;
+        p->dead = snap[i].dead;
         p->local = snap[i].local;
         p->hidden_in_object = snap[i].hidden_in_object;
         if (cfg->aa_ignore_knocked) p->knocked = rr_char_is_knocked(snap[i].obj);

@@ -444,6 +444,79 @@ CHANGELOG.md, MANIFESTE.sha256. Exclus : _dump, sources, journaux, _licence, ins
 configuration locale. Aucun chemin absolu ni nom de machine dans les binaires (recherche de
 `C:/Users`, `C:\Users`, `Desktop/Cheats`, `Desktop\Cheats` et du nom de machine : absents).
 
+## Passe 7 - P1 a P5
+
+### P1. ISDEAD - changement de base
+
+Porteur du pointeur d etat : `BattleCharacterModel.StateModel`, 0x1E8, dump.cs:196584.
+Champ de mort : `BattleCharacterStateModel._isDeadModel`, 0x10, dump.cs:195140.
+Valeur : `IPrimitiveModel<bool>` puis bool a +0x18 (`RR_OFF_PRIM_VALUE`).
+
+0xF0 de BattleCharacterModel est `IsDead`, un `IPrimitiveModel<bool>` (dump.cs:196522) : un
+pointeur, donc jamais lisible comme booleen. Aucun site ne le lisait ainsi ; la constante
+`RR_OFF_CHAR_ISDEAD` 0xF0 restait inutilisee.
+
+Site traite : `fill_entry`, extraction de la mort. Avant, `c->dead` n existait pas dans ENT_CACHE.
+Apres :
+
+```c
+    {
+        uint64_t state = rr_u64(p + RR_OFF_CHAR_STATE);
+        if (PL(state) && u_is(state, "BattleCharacterStateModel")) {
+            uint64_t dm = rr_u64(state + RR_OFF_STATE_ISDEAD);
+            uint8_t b = 0;
+            if (PL(dm) && rr_read(dm + RR_OFF_PRIM_VALUE, &b, 1)) c->dead = b ? 1 : 0;
+        }
+    }
+```
+
+Diffusion vers l instantane : `p->dead = snap[i].dead;` dans game_snapshot. La base est le pointeur
+d etat, jamais le personnage. `rr_esp.c:534` (`p->dead = (i == 4)`) reste la valeur de
+demonstration.
+
+### P2. GAME_MODEL - meme controle
+
+`Game` porte `<GameModel>` a 0xD8 (dump.cs:1706247) ; 0xD0 est `BuiltInModel` (1706245), objet
+valide : sans controle, le chemin suivrait BuiltInModel comme un GameModel.
+
+Trois sites corriges, chacun exige desormais la classe de `game` puis celle du modele :
+
+```c
+uint64_t model = (PL(game) && u_is(game, "Game")) ? rr_u64(game + RR_OFF_GAME_MODEL) : 0;
+if (PL(model) && !u_is(model, "GameModel")) model = 0;
+```
+
+Le site 674 avait deja le controle sur le modele mais pas sur `game` ; 948 et 1225 n avaient ni
+l un ni l autre. Tous trois rejettent maintenant un BuiltInModel.
+
+### P3. Xref - contournement et limite definitive
+
+- CreatePlayer 0x919930 : 0 appelant direct (E8, E9, FF15).
+- Ctor PlayerEntityModel 0xC3B4C0 : 0 appelant direct.
+- Huit appels indirects `FF 5x 38` (slot 7) inventories : 0x6DFCFC, 0x6F93CA, 0x6FBE2B, 0x6FD41A,
+  0x6FDCB6, 0x6FE54A, 0x6FE618, 0x6FE7D3. Contexte type : `48 8B 01`, `48 8B D6`, `FF 50 38`, soit
+  un seul argument en RDX, sans identifiant ni store du retour en +0xD0.
+- Stores de 0xD0 elargis : tout registre en disp32 (`48 89`), immediat (`48 C7`), 32 bits (`89`),
+  SSE (`F3 0F 7F`, `0F 11`). Seuls deux stores 64 bits existent (0x6FED50 thunk du setter et
+  0x73FBCB remise a zero) ; aucun `movdqu` a 0xD0 ; aucun store du retour de CreatePlayer.
+
+Limite definitive : le setter est inline partout, la valeur vient d un appelant que ni E8/E9/FF15 ni
+les stores ne nomment. H1 reste nommee et n est plus instruite.
+
+### P4. Distrib v-test2
+
+CHANGELOG.md : prerequis WebView2 en tete avec la page officielle
+https://developer.microsoft.com/microsoft-edge/webview2/, portee du manifeste (les trois binaires,
+pas les fichiers texte), signature d echec a signaler (ESP vide avec show_self actif ; distants
+marques You), selftest exigé avant toute partie, verification de la premiere ligne de selftest.log.
+
+### P5. Version
+
+Le selftest imprime desormais en premiere ligne : version, tag et horodatage de build
+(`RobRunESP selftest version 0.2-test tag v-test2 build ...`), par `RR_VERSION` et `RR_TAG`
+definis en rr_esp.c. Un log sans cette ligne vient d un autre binaire.
+
+
 
 | Point | Raison |
 |---|---|
@@ -458,5 +531,5 @@ configuration locale. Aucun chemin absolu ni nom de machine dans les binaires (r
 
 build_port.bat puis build_aio.bat, tous deux BUILD_OK, aucun nouvel avertissement
 (seul C4101 rr_exp.c:963 deja connu). Selftest non lance par consigne.
-_wl.txt regenere apres ces builds : RobRunPort.exe 2554880 0DC84E41..., RobRunAIO.exe 3264000
-A1C1B500....
+_wl.txt regenere apres ces builds : RobRunPort.exe 2555392 952308B8..., RobRunAIO.exe 3264512
+C253DF28....

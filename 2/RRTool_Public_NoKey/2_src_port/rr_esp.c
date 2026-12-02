@@ -1033,6 +1033,10 @@ static int run_dump(const char* args) {
 }
 
 static int g_fail = 0;
+/* Version affichee par le selftest, premiere ligne de sa sortie. */
+#define RR_VERSION "0.2-test"
+#define RR_TAG     "v-test2"
+
 static void check(int cond, const char* what) {
     out("  [%s] %s\n", cond ? "PASS" : "FAIL", what);
     if (!cond) g_fail++;
@@ -2611,7 +2615,8 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     }
     if (mode_test) {
         out_open("selftest.log");
-        out("RobRunESP selftest\n");
+        out("RobRunESP selftest version %s tag %s build " __DATE__ " " __TIME__ "\n",
+            RR_VERSION, RR_TAG);
         int rc = run_selftest();
         if (getenv("RR_PAUSE")) { out("press enter..."); (void)getchar(); }
         out_close();
