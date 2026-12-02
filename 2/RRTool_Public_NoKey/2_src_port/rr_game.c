@@ -2264,6 +2264,7 @@ static DWORD WINAPI scan_worker(LPVOID p) {
                      * recycled object address must not reuse its old anchor. */
                     memset(g_motion, 0, sizeof(g_motion));
                     g_world = roots.world;
+                    local_identity_drop();
                     g_k_world = u_klass(roots.world);
                     InterlockedExchange64((volatile LONG64*)&g_views_updater, 0);
                     InterlockedExchange64((volatile LONG64*)&g_aim_updater, 0);
