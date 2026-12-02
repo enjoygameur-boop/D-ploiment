@@ -34,7 +34,7 @@
 #define RR_OFF_CHAR_STATE                0x1E8u  /* Models.Models.BattleCharacter.BattleCharacterModel.StateModel, dump 2026-12-02 line 196584 (etait 0x1E0) */
 #define RR_OFF_CHAR_KNOCK_MODEL        0x30u  /* Models.Models.BattleCharacterStateModel.BattleCharacterStateModel._knockoutModel */
 #define RR_OFF_CHAR_STATE_CTRL         0x38u  /* Models.Models.BattleCharacterStateModel.BattleCharacterStateModel._characterControllerState */
-#define RR_OFF_CHAR_ISDEAD             0xF0u  /* Models.Models.BattleCharacterStateModel.BattleCharacterStateModel._isDeadModel */
+#define RR_OFF_STATE_ISDEAD              0x10u  /* Models.Models.BattleCharacterStateModel._isDeadModel, dump 2026-12-02 line 195140 (RR_OFF_CHAR_ISDEAD 0xF0 vise BattleCharacterModel.IsDead, autre classe) */
 #define RR_OFF_KNOCK_PHASE             0x18u  /* Models.Models.Knockout.KnockoutModel._knockoutPhase */
 #define RR_OFF_KNOCK_ENDTS             0x10u  /* Models.Models.Knockout.KnockoutModel._endTs */
 #define RR_OFF_KNOCK_FORWARD           0x18u  /* Models.Models.Knockdown.KnockdownModel._isKnockedForward */
@@ -62,12 +62,12 @@
 #define RR_OFF_VOICE_USER_ID             0x18u  /* Game.Global.VoiceChat.VoiceChatRoomParticipantModel.ProductUserIdString */
 #define RR_OFF_VOICE_SPEAKING            0x21u  /* Game.Global.VoiceChat.VoiceChatRoomParticipantModel.IsSpeaking */
 #define RR_OFF_SLOTS_DICTIONARY          0x10u  /* Models.Models.BattleCharacterSlots.BattleCharacterSlotsModel._slots */
-#define RR_OFF_SLOT_DATA                 0x10u  /* Models.Models.BattleCharacterSlots.BattleCharacterSlotModel._data_1 */
+#define RR_OFF_SLOT_DATA                 0x10u  /* Models.Models.BattleCharacterSlots.BattleCharacterSlotModel._data */
 #define RR_OFF_SLOT_DESC                 0x18u  /* Models.Models.BattleCharacterSlots.BattleCharacterSlotModel.Description */
 #define RR_OFF_SLOT_ENTITY_ID            0x20u  /* Models.Data.BattleCharacterSlotData.EntityId, dump 2026-12-02 line 213633 */
 #define RR_OFF_SLOT_NICKNAME             0x20u  /* Models.Models.BattleCharacterSlots.BattleCharacterSlotModel.Nickname, chaine directe sur le modele de slot, dump 2026-12-02 line 195248 (plus de Nickname dans BattleCharacterSlotData) */
 #define RR_OFF_SLOT_USER_ID              0x38u  /* Models.Data.BattleCharacterSlotData.EOSProductUserId, dump 2026-12-02 line 213639 (etait 0x40 = HasChatAccess) */
-#define RR_OFF_SEATS_DATA                0x10u  /* Models.Models.VehicleSeats.VehicleSeatsModel._data_1 */
+#define RR_OFF_SEATS_DATA                0x10u  /* Models.Models.VehicleSeats.VehicleSeatsModel._data */
 #define RR_OFF_SEAT_OCCUPIED             0x20u  /* Models.Data.Vehicle.VehicleSeatData.Occupied */
 #define RR_OFF_SEAT_ENTITY_ID            0x28u  /* Models.Data.Vehicle.VehicleSeatData.EntityId */
 #define RR_OFF_CAR_ID                    0x10u  /* Models.Models.Car.CarModel.Id */
@@ -81,10 +81,10 @@
 #define RR_OFF_HELI_TRANSFORM            0x70u  /* Models.Models.Helicopter.HelicopterModel.Transform */
 #define RR_OFF_HELI_SEATS                0x90u  /* Models.Models.Helicopter.HelicopterModel.Seats */
 #define RR_OFF_ENTRY_GAME                0x28u  /* Start.UnityEntry._game */
-#define RR_OFF_GAME_MODEL                0xD0u  /* Game.Game.GameModel */
+#define RR_OFF_GAME_MODEL                0xD8u  /* Game.Game.GameModel, dump 2026-12-02 line 1706247 (0xD0 est BuiltInModel, ligne 1706245) */
 #define RR_OFF_GAME_BATTLE               0x10u  /* Game.GameModel._battleModel */
 #define RR_OFF_BATTLE_ENTITIES           0x90u  /* Game.Battle.BattleModel.BattleEntitiesModel, dump 2026-12-02 line 238701 */
-#define RR_OFF_BATTLE_PLAYER             0xD0u  /* Game.Battle.BattleEntitiesModel.Player (PlayerEntityModel), dump 2026-12-02 line 238670 */
+#define RR_OFF_BATTLE_PLAYER             0xD0u  /* Game.Battle.BattleEntitiesModel.Player, dump 2026-12-02 line 238670 */
 #define RR_OFF_PLAYER_SERVER             0x20u  /* Game.Battle.Entities.Player.PlayerEntityModel.ServerModel, dump 2026-12-02 line 362761 */
 #define RR_OFF_PLAYER_PUBLIC             0x28u  /* Game.Battle.Entities.Player.PlayerEntityModel.PublicId, dump 2026-12-02 line 362762 */
 #define RR_OFF_SLOT_PUBLIC_ID            0x28u  /* Models.Data.BattleCharacterSlotData.PublicId, dump 2026-12-02 line 213635 */

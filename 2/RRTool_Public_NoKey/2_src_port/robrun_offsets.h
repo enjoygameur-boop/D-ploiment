@@ -19,7 +19,7 @@
 #define RR_OFF_CHAR_CONFIG          0x48u   /* BattleCharacterModel.Config */
 #define RR_OFF_CHAR_TRANSFORM       0x58u   /* BattleCharacterModel.Transform */
 #define RR_OFF_CHAR_REPL_TRANSFORM  0x60u   /* BattleCharacterModel.ReplicatedTransform */
-#define RR_OFF_CHAR_ISDEAD          0xF0u   /* BattleCharacterModel.IsDead */
+#define RR_OFF_CHAR_ISDEAD          0xF0u   /* BattleCharacterModel.IsDead, inutilise, voir RR_OFF_STATE_ISDEAD */
 #define RR_OFF_CHAR_PRIVATE         0x10u   /* BattleCharacterModel.PrivateModel */
 #define RR_OFF_CTM_X                0x10u   /* CharacterTransformModel.X */
 #define RR_OFF_CTM_Y                0x14u   /* CharacterTransformModel.Y */
