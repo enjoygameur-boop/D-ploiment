@@ -1031,7 +1031,9 @@ static const uint8_t EXP_SET_PATCH[EXP_SETLEN] = { 0xC7, 0x41, 0x58, 0x00, 0x00,
  * 0xA6914C / 0xA6917E. Les deltas relatifs sont identiques d une copie a
  * l autre (0x276 de A vers B pour les deux, 0x32 entre dly2 et dly3 dans
  * chaque copie), et les octets du motif sont identiques : les deux copies
- * sont patchees (dly_sites.txt). */
+ * sont patchees (dly_sites.txt). Chaque ecriture fait 5 octets, tres en dessous
+ * de l ecart 0x32 entre dly2 et dly3 : pas de chevauchement, l ordre
+ * d application et de restauration n est pas significatif. */
 #define EXP_DLY1_RVA 0xA68264ull
 #define EXP_DLY2_RVA 0xA693C2ull
 #define EXP_DLY3_RVA 0xA693F4ull
