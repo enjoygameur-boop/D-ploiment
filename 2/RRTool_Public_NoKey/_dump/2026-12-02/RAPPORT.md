@@ -764,3 +764,54 @@ qui satisfait les quatre controles (prefixe, SHA present, SHA de tag present, an
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
 | _wl.txt | 3A46686D2DA8D7C38A0917DD032A10D96941EAA41342A22C5E74EC70217D3F9F |
 | CHANGELOG.md | 7712BABC50C9912216B90774069415ED5B8F1F939FC5D65AE7EA285E78D60AD9 |
+## Passe 11 - fast scan par ecriture de donnees
+
+### D1. Champs verifies
+
+| demande | dump | ligne | verdict |
+|---|---|---|---|
+| Description.TimeToOneCellBorder 0x58 | InventoryRevealViewDescriptions.<TimeToOneCellBorder> 0x58 | 307445 | conforme |
+| Description.ShineView 0x18 | <ShineSettings> (struct RevealShineFxSettings, 461561) 0x18 | 307356 | conforme |
+| ShineView.Duration 0x28 | RevealShineFxSettings.Duration 0x28 (relatif) | 461575 | conforme, absolu desc+0x40 |
+| Description.IconView 0x50 | <IconRevealSettings> (struct IconRevealFxSettings, 461459) 0x50 | 307359 | conforme |
+| IconView.Duration 0x18 | IconRevealFxSettings.Duration 0x18 (relatif) | 461469 | conforme, absolu desc+0x68 |
+
+Ecart : la reference ecrit aussi 0.0f a desc+0x58. Sur cette build, 0x58 = 0x50 + 8 =
+IconRevealFxSettings.GlowColor, et `PaletteColor` est une classe (dump.cs:2056080) : c est une
+reference, pas un float. L ecriture de 4 octets n y met que la moitie basse du pointeur. Ecrit
+comme demande, signale en UNRESOLVED.
+
+### D2. Chemin
+
+| maillon | dump | etat |
+|---|---|---|
+| updater+0x70 (_battleModel) | 239056 | existe, essaye en premier |
+| updater+0x68 (_battleScreenContent) | 239055 | repli |
+| battle+0x540 | 239649 ConstraintSolverData | ne porte pas la description |
+| content+0x540 | 241255 RevealViewDescriptions | retenu apres `name_ok` |
+| content+0x18 | 240801 KeyboardContent | ne sert pas ici |
+
+Le +0x70 mene a BattleModel dont 0x540 est ConstraintSolverData : le candidat est donc rejete par
+le controle de nom et le +0x68 prend la main. Les deux sont essayes, le premier valide gagne.
+
+### D3. Ecriture de donnees
+
+`chain_collect` tient l objet, `hold` ecrit a chaque passe : 0.0001f sur hold+0x58, puis parcours
+du dictionnaire (entries hold+0x20 -> +0x18, compte +0x20, longueur entries+0x18, valeur +0x10) avec
+repli liste (items+0x10, taille+0x18, valeur+0x10) ; pour chaque valeur : 0.0f sur desc+0x58,
+desc+0x40, desc+0x68. Bornes 500, garde de finitude sur chacune des trois valeurs avant ecriture.
+
+### D4. Patch de code
+
+Desactive par `EXP_USE_CODE_PATCH 0` (rr_exp.c:30). Les constantes, les tableaux d octets,
+`patch_site`, `exp_patch` et `exp_unpatch` restent en place ; seuls les appels sont sous `#if`.
+
+### D5. Securite
+
+Chaque ecriture passe par `write_f` : retour de `rr_write` puis relecture comparee. Compteurs
+`g_writes` et `g_touched` remis a zero par passe et journalises : `PASS hold=... touched=...
+writes=...` dans rr_exp.log.
+| Point | Raison |
+|---|---|
+| D1 - desc+0x58 n est pas un float | 0x58 tombe sur IconRevealFxSettings.GlowColor, `PaletteColor` etant une classe (dump.cs:2056080). L ecriture de 0.0f n y couvre que 4 octets d une reference. A trancher en jeu : contenant qui ne s ouvre plus ou couleurs cassees. |
+| D2 - +0x70 inexploitable seul | BattleModel+0x540 est ConstraintSolverData (239649), pas une description. Le candidat est rejete par controle de nom ; si le jeu deplace 0x540, le repli +0x68 reste le seul sur. |
