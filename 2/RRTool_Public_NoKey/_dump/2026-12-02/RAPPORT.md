@@ -274,13 +274,105 @@ par la chaine d entree (2267), monde invalide remplace (2304), nouveau monde par
 `find_world_instance` (2349), reattachement (3453), `game_init` (5153). Tous appellent
 `local_identity_drop()`. Le refresh par passe (3014, 3073) re-resout ensuite l identite.
 
+## Passe 4 - P1 a P7
+
+### P1. Repli de classe inatteignable
+
+Defaut confirme : `if (compared) return 0;` rendait 0 des qu une comparaison avait eu lieu, donc
+le repli n etait atteint que si aucun niveau ne comparait. Il est desormais terminal.
+
+Avant, fin de fonction :
+
+```c
+    if (compared) return 0;
+    {
+        uint64_t pbm = rr_u64(p + RR_OFF_CHAR_PBM);
+        return PL(pbm) && u_is(pbm, "PlayerBattleModel");
+    }
+}
+```
+
+Apres, fin de fonction (extrait complet en tete de `char_is_local`) :
+
+```c
+    /* Last resort, in every case: the local PlayerBattleModel (dump 196614). */
+    {
+        uint64_t pbm = rr_u64(p + RR_OFF_CHAR_PBM);
+        if (!PL(pbm)) return 0;
+        if (g_k_pbm) return rr_u64(pbm) == g_k_pbm;   /* cached klass */
+        if (!u_is(pbm, "PlayerBattleModel")) return 0;
+        g_k_pbm = u_klass(pbm);
+        return 1;
+    }
+}
+```
+
+L echec de `rr_read` ne rend plus rien : le niveau est simplement non concluant et la main passe
+aux niveaux suivants puis au repli. Commit df710fe.
+
+### P2. Compteur compared
+
+Code supprime. Il valait 0 a la declaration, passait a 1 dans chacun des trois niveaux et decidait
+`if (compared) return 0;`. Sa seule fonction etait de distinguer « compare et different » de
+« rien a comparer ». Avec un repli terminal, cette distinction ne change plus le verdict : dans les
+deux cas la fonction continue vers le test de classe. Il ne restait donc aucun usage, il est
+retire. Verification : plus aucune occurrence de `compared` dans rr_game.c.
+
+Consequence assumee : une comparaison negative n est plus un verdict, elle n est qu une
+non-confirmation. Le repli tranche.
+
+### P3. Respawn et mort
+
+Option retenue : rendre le niveau EntityId non bloquant, deja realise au P1 (une egalite rend 1,
+un ecart continue vers PublicId, EOS, puis repli). Aucun point d appel supplementaire pour mort,
+respawn ou reanimation n a donc ete ajoute.
+
+Justification : l EntityId ne change pas quand le personnage meurt, tombe au sol ou est reanime ;
+il change avec le monde, deja couvert par les six chemins d invalidation. Ajouter des appels sur
+mort et respawn aurait double un mecanisme deja branche sur le changement de monde sans preuve
+d un changement d identifiant a ces instants.
+
+### P4. Candidats d identite non evalues
+
+| Voie | Type | Ligne | Verdict |
+|---|---|---|---|
+| SelfPlot | PlotEntityModel (360519), propriete de IBattleEntitiesModel | 247954 | ecartee : c est l entite du terrain du joueur, pas du personnage ; il faudrait plot -> proprietaire -> PlayerEntityModel, chaine non prouvee |
+| BattleModel.PlayerBattleModel | PlayerBattleModel (167142) | 239609 | ecartee : pas d EntityId ; sa Data (0x10, 167146) ne porte que CopPublicId (IPrimitiveData\<long\>, 0x40, 216947), renseigne pour le seul role policier |
+| BattleEntitiesModel.Player | PlayerEntityModel (362755) | 238670 | retenue : seul chemin direct vers Id (0x38) et PublicId (0x28) |
+
+CopPublicId est de meme type que le PublicId de slot, donc comparable en principe, mais son
+renseignement partiel en fait une source d identite de second rang. Aucune voie ne bat Player,
+H1 est maintenue ; les deux autres sont ecartees pour les raisons ci-dessus et non par preference.
+
+### P5. Signe de l identifiant
+
+`BattleCharacterModel.Id` est `private readonly int` (dump 196476), donc signe 32 bits. Le code
+utilise deja `int32_t` et le test `> 0`, correct pour un int signe dont -1 marque l absence et 0
+l identifiant non assigne. Aucun changement.
+
+### P6. Fenetre de bootstrap et show_self
+
+Comportement attendu, pas un defaut : pendant la fenetre, les trois niveaux sont indisponibles et
+le repli de classe marque tout le roster local. Avec show_self desactive, l ESP n affiche donc rien
+jusqu au premier `local_identity_refresh` reussi. La fenetre se referme au premier passage de
+roster sur un battle concordant, soit un cycle d echantillonnage.
+
+### P7. Cout de u_is
+
+`u_is` resout le nom a chaque appel : `u_klass`, puis `u_class_name` dans un tampon local, puis
+`strcmp` (rr_unity.c:45-62). Le repli etant desormais terminal, il serait appele pour chaque
+entite refusee a chaque passe de roster. La comparaison de klass est donc mise en cache :
+`g_k_pbm` (rr_game.c:1675) memorise le klass PlayerBattleModel au premier succes et les appels
+suivants se reduisent a `rr_u64(pbm) == g_k_pbm` (rr_game.c:1793). Le cache est vide par
+`local_identity_drop` (1724), donc a chaque changement de monde et au reattachement.
+
 ## UNRESOLVED
 
 | Point | Raison |
 |---|---|
-| B - semantique de Player 0xD0 | Hypothese H1, non prouvee par le dump : aucun LocalPlayer ni ControlledEntity concurrent, aucun corps de methode pour voir qui ecrit 0xD0. Si Player designait un joueur observe, l identite suivrait ce joueur. Repli de classe faute de mieux. |
-| B - renseignement hors partie | Aucune preuve que Player soit ecrit en lobby ou en spectateur ; couvert par les gardes, mais non mesure. |
-| A - branche de repli de classe | Reste atteignable en permanence quand aucun niveau ne compare ; elle rend a nouveau tout le roster local si Player est vide et les slots absents. Comportement de secours assume, mesure en jeu hors perimetre. |
+| B / H1 - semantique de Player 0xD0 (inchange) | Toujours non prouvee : aucun concurrent plus sur, aucun corps de methode pour voir qui ecrit 0xD0 (238699). SelfPlot (247954) et PlayerBattleModel 0x4A0 (239609) ecartes en P4 pour des raisons de chaine, pas par mesure. |
+| P2/P3 - verdict negatif | Avec un repli terminal, un identifiant qui differe n exclut plus l entite : le repli peut la marquer locale. Si le PlayerBattleModel etait un jour renseigne pour les distants, tout redeviendrait local. Non mesurable hors jeu. |
+| P5 - identifiant 0 | Le dump ne dit pas si 0 est un identifiant valide ; il est traite comme non assigne (`> 0`). |
 
 ## Construction
 
