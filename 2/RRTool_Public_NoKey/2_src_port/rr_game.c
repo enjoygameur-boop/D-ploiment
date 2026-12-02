@@ -2743,13 +2743,14 @@ static void cache_roster_identity(ENT_CACHE* stage, int count) {
         int j; for (j = 0; j < count && stage[j].id != key; ++j) {}
         if (j == count) continue;
         uint64_t data = rr_u64(slot + 0x10);
-        uint64_t idref = PL(data) ? rr_u64(data + 0x20) : 0;
+        uint64_t idref = PL(data) ? rr_u64(data + RR_OFF_SLOT_ENTITY_ID) : 0;
         int32_t id = -1;
         if (!PL(idref) || !rr_read(idref + 0x18, &id, sizeof(id)) || id != key) continue;
-        uint64_t ref = rr_u64(data + 0x30); /* BattleCharacterSlotData.Nickname */
-        uint64_t str = PL(ref) ? rr_u64(ref + RR_OFF_REF_VALUE) : 0;
+        /* Nickname left BattleCharacterSlotData; it is a plain string on the
+         * slot model (dump line 195248). ClanTag stays at data+0x30. */
+        uint64_t str = rr_u64(slot + RR_OFF_SLOT_NICKNAME);
         if (PL(str)) u_string(str, stage[j].name, sizeof(stage[j].name));
-        ref = rr_u64(data + 0x38); /* BattleCharacterSlotData.ClanTag */
+        uint64_t ref = rr_u64(data + 0x30); /* BattleCharacterSlotData.ClanTag */
         str = PL(ref) ? rr_u64(ref + RR_OFF_REF_VALUE) : 0;
         if (PL(str)) u_string(str, stage[j].clan_tag, sizeof(stage[j].clan_tag));
     }

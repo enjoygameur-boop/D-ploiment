@@ -44,7 +44,7 @@
 #define RR_OFF_PUBLIC_ARMOR         0x38u   /* BattleCharacterPublicData.HasArmor */
 #define RR_OFF_CHAR_WEAPON          0x150u   /* BattleCharacterModel.Weapon */
 #define RR_OFF_CHAR_CROUCH          0x160u   /* BattleCharacterModel.CrouchModel */
-#define RR_OFF_CHAR_STANCE          0x1F0u   /* BattleCharacterModel.BattleStanceModel */
+#define RR_OFF_CHAR_STANCE          0x1F8u   /* BattleCharacterModel.BattleStanceModel, dump 2026-12-02 line 196588 (etait 0x1F0) */
 #define RR_OFF_CHAR_PBM             0x260u   /* BattleCharacterModel.PlayerBattleModel, dump 2026-12-02 line 196614 (was 0x258 = ArrestTargetModel) */
 #define RR_OFF_WEAPON_ITEM          0x10u   /* WeaponModel._itemInHands */
 #define RR_OFF_CROUCH_BOOL          0x10u   /* CrouchModel._isCrouching */
