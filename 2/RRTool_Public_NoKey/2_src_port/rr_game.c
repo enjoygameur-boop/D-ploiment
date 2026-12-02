@@ -1662,13 +1662,23 @@ static uint64_t sim_for_server(uint64_t server) {
     return 0;
 }
 
+/* 1 when the character carries a live PlayerBattleModel, the local-player
+ * marker. A non-null slot is not enough since the 2026-12-02 game update:
+ * 0x258 now holds ArrestTargetModel, which every character carries, so the
+ * whole roster was tagged local. Check the pointed class too.
+ * BattleCharacterModel.PlayerBattleModel: dump line 196614 (0x260). */
+static int char_is_local(uint64_t p) {
+    uint64_t pbm = PL(p) ? rr_u64(p + RR_OFF_CHAR_PBM) : 0;
+    return PL(pbm) && u_is(pbm, "PlayerBattleModel");
+}
+
 static void fill_entry(ENT_CACHE* c, uint64_t p) {
     memset(c, 0, sizeof(*c));
     c->obj = p;
     c->armor = -1;
     c->crouch = -1;
     c->vehicle_id = -1;
-    c->local = PL(rr_u64(p + RR_OFF_CHAR_PBM));
+    c->local = char_is_local(p);
 
     uint8_t head[0x60];
     if (!rr_read(p, head, sizeof(head))) { c->obj = 0; return; }
@@ -2492,7 +2502,7 @@ static DWORD WINAPI world_scan_thread(LPVOID arg) {
                 uint64_t obj = rr_u64(entries + (uint64_t)k * stride + 0x10);
                 if (!PL(obj) || rr_u64(obj) != g_k_char) continue;
                 ++live;
-                if (PL(rr_u64(obj + RR_OFF_CHAR_PBM))) has_local = 1;
+                if (PL(obj) && char_is_local(obj)) has_local = 1;
             }
             if (has_local) {
                 if (InterlockedCompareExchange(&s->found, 1, 0) == 0) s->result = w;
