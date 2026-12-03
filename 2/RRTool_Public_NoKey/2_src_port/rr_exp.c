@@ -111,15 +111,16 @@ static void frame_sample(uint64_t slot) {
 }
 #endif
 
-/* duree = max(original / 3, 4 x periode), bornee [EXP_MIN, EXP_MAX] ; la frame
- * n est qu un raffinement (2 x frame si superieur). EXP_MAX si l original est
- * illisible, EXP_MIN s il est sous le plancher. */
+/* duree = clamp(max(original / EXP_DIV, 4 x periode), EXP_MIN, EXP_MAX).
+ * Source choisie par branches, plancher de periode applique ensuite, clamp
+ * unique en sortie. EXP_MAX si l original est illisible, EXP_MIN s il est sous
+ * le plancher. Le raffinement frame reste inactif en v-test14. */
 static float exp_duration(float orig) {
     float period = g_period8 ? (float)g_period8 / 1000.0f : 0.0f;
     float f;
-    if (!finite_ok(orig) || orig <= 0.0f) return EXP_MAX;
-    if (orig < EXP_MIN) return EXP_MIN;
-    f = orig / EXP_DIV;
+    if (!finite_ok(orig) || orig <= 0.0f) f = EXP_MAX;
+    else if (orig < EXP_MIN) f = EXP_MIN;
+    else f = orig / EXP_DIV;
     if (4.0f * period > f) f = 4.0f * period;
     if (g_frame > 0.0f && g_last_pass_used == 1 && 2.0f * g_frame > f) {
         f = 2.0f * g_frame;

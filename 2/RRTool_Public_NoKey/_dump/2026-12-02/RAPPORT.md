@@ -1234,3 +1234,25 @@ paquet, tag deplace ; db7ca19 reste ancetre.
 | RobRunAIO.exe | B4A3B6A43584FEC22CE2410246B6364D762050B45013905961368F7A45B0CA36 |
 | RobRunPort.exe | 6EC1B07F2D9BE71DF62504AAA12C6D7890911AA216EE3DA66850403DE4654071 |
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+
+## Passe 20 bis - forme a branches unique
+
+`exp_duration` est reecrite sans retour anticipe, source choisie par if / else if / else, puis
+plancher de periode, puis clamp unique en sortie (rr_exp.c:121-130). Le plancher s applique donc
+aussi au repli `EXP_MAX` et a `EXP_MIN`, ce qui ne peut que relever la duree, jamais la rabaisser.
+
+Forme retenue :
+
+```c
+if (!finite_ok(orig) || orig <= 0.0f) f = EXP_MAX;
+else if (orig < EXP_MIN) f = EXP_MIN;
+else f = orig / EXP_DIV;
+if (4.0f * period > f) f = 4.0f * period;
+if (g_frame > 0.0f && g_last_pass_used == 1 && 2.0f * g_frame > f) { ... }
+if (f < EXP_MIN) f = EXP_MIN;
+if (f > EXP_MAX) f = EXP_MAX;
+```
+
+Ecart mesure : seule difference de comportement avec la passe 20, le repli `EXP_MAX` et le plancher
+`EXP_MIN` passent desormais par le plancher de periode, sans effet visible puisque la periode est de
+l ordre de 8 ms et le clamp de sortie a 0.25.
