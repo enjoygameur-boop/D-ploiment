@@ -34,3 +34,8 @@ _dump/*/stringliteral.json
 
 # Version generee au build
 2_src_port/version.h
+
+# Residus hors produit et sorties runtime
+*.rar
+*.log
+1_run/robrun_runtime.txt
