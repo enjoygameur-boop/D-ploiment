@@ -1108,3 +1108,17 @@ calcule s applique et ne redescend jamais sous 4 x periode (124).
 
 Une ligne par conteneur : `NEW hold=... period8=...ms frame=...s src=... dur=... mode=...`, assez
 pour refaire le calcul depuis le log.
+
+### Paquet v-test12
+
+`distrib/v-test12/` : cinq fichiers, manifeste complet verifie. Tag provisoire sur 951fa9f, builds,
+paquet, tag deplace ; 951fa9f reste ancetre. Ligne de journal type :
+`NEW hold=<adresse> period8=8ms frame=0.0160s src=endtime dur=0.0480 mode=hold`.
+
+| fichier | SHA-256 |
+|---|---|
+| _wl.txt | 7E92E4D82A0F4337A0ACB2DC55623AEA02A853F2F2FBC9A20C7DC011ED7A305F |
+| CHANGELOG.md | 4990D15FA015563845A2DF1542A050D6EFA1BEEC3D9BF99F11B4288F7A1643FF |
+| RobRunAIO.exe | 08621EA7114F0C3B55018DFCA5B2FC2B08F375F46CF9DE2A2B1059C67E5F897C |
+| RobRunPort.exe | E6B38D32E347DB1BD71BA3FC3EE0A97573DFEC16755AC12D843D07D36C6C6BAA |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
