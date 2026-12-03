@@ -1315,3 +1315,22 @@ paquet, tag deplace ; a936459 reste ancetre. Ligne de journal type :
 | RobRunAIO.exe | 5427431870EFDB039C30AD6AB8ACE8047AD5D6F93AD9ADA816E94E8AF6E2115F |
 | RobRunPort.exe | CA2E5CD8211F386D14A7BDFADB8E28BE4ADA4312F384C8059CE7C464B01536FD |
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+
+## Passe 24 - latence et controle
+
+### P1. Latence
+
+Ligne du sommeil conditionnel, rr_exp.c:1423 :
+
+`Sleep(p_qw(g_hold) ? 8 : 500);`
+
+8 ms tant qu un hold vivant est connu, 500 ms au repos. `p_qw` exige un pointeur aligne, donc un hold
+mort ou nul retombe seul sur 500 ms.
+
+### P2. Controle
+
+Les deux garde-fous sont presents, rien a remettre :
+
+- `g_last_hold` declare rr_exp.c:69, compare et arme en 1324-1325, vide au retrait 1257, au
+  resolve 1384 et au changement de mode 1444. Une seule ecriture par conteneur.
+- Ligne WRITE rr_exp.c:1367-1370, avec `via`, `dict`, `list`, `touched` et les compteurs par champ.

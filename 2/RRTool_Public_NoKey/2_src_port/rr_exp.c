@@ -1419,7 +1419,8 @@ static DWORD WINAPI exp_thread(void* p) {
         }
         hold();
         held = 1;
-        Sleep(500);
+        /* 8 ms tant qu un hold vivant est connu, 500 ms au repos. */
+        Sleep(p_qw(g_hold) ? 8 : 500);
     }
 }
 
