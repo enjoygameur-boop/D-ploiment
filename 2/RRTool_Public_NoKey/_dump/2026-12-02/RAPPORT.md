@@ -871,3 +871,16 @@ rend `writes=0`.
 
 `g_w58`, `g_w40`, `g_w68` separes, remis a zero a chaque passe, journalises :
 `PASS hold=... touched=... w58=... w40=... w68=... writes=...`. w58 ne compte plus que hold+0x58 depuis v-test7.
+
+### Paquet v-test7
+
+`distrib/v-test7/` : cinq fichiers, manifeste complet verifie. Version gravee v-test7-dirty a cause du
+paquet en cours ; le tag est deplace sur le commit de paquet ensuite.
+
+| fichier | SHA-256 |
+|---|---|
+| _wl.txt | B56E5A8B71F1D5DEBD1EE9B6473BA646EF23F493FB2B5133B8CA20E2F8A24388 |
+| CHANGELOG.md | E7D8D11313F88EA9AF98F08ABFA11F829BABF3313279759410EF3E04DDF02630 |
+| RobRunAIO.exe | 39A5B0018E2CDAA92447460BC75930013EDEAD38A1B7DC0CC089BB4851150306 |
+| RobRunPort.exe | 60E038C8B549BA1A7B244610731DB6ADD1BD9C353B0BE6C4B059152811903B1B |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
