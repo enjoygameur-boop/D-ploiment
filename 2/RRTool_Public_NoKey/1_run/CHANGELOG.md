@@ -1,7 +1,7 @@
-# v1.0-2026-12-03-r2 - 2026-12-03
+# v1.0-2026-12-03-r3 - 2026-12-03
 
 Version de test issue de la branche fix/offsets-postupdate-2026-12-02, base main 5820bf0.
-Reprise packaging, remplace v-test17 ; v-test1 a v-test18 restent disponibles.
+Depot reconstructible, remplace v-test17 ; v-test1 a v-test18 restent disponibles.
 
 ## Prerequis - a installer AVANT tout lancement
 

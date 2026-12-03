@@ -320,6 +320,23 @@ still requests elevation.
 | `--overlay <path>` | Start a specific overlay executable (diagnostics) |
 | `--ignore-vbs` | Bypass the VBS/HVCI refusal (diagnostics only) |
 
+## Package truth and hashes
+
+`1_run` is the package. What is shipped to a buyer is the content of `1_run`,
+copied by `INSTALLER.ps1`; nothing else in the tree is delivered.
+
+`_wl.txt` and `MANIFESTE.sha256` live in `1_run` and are build outputs, not
+hand-edited files. `build_aio.bat` rewrites both at every run: `_wl.txt` from
+the current files with `certutil -hashfile`, then `MANIFESTE.sha256` over the
+five package files, `_wl.txt` included. There is no second copy of either at
+the product root any more, so a stale duplicate cannot come back.
+
+Consequence: hashes change on every build. The binaries embed `__DATE__` and
+`__TIME__` in the self-test banner, so two builds of the same sources still
+differ byte for byte. A hash therefore only ever verifies the package in hand;
+it never identifies a build against another one. Compare sizes and the version
+string, not hashes, when checking that only the version changed.
+
 ## Build troubleshooting
 
 | Error | Check |

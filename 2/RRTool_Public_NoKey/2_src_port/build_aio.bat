@@ -50,11 +50,36 @@ link /nologo /SUBSYSTEM:WINDOWS /MACHINE:X64 /OUT:RobRunAIO.exe ^
   user32.lib gdi32.lib advapi32.lib comctl32.lib bcrypt.lib || goto fail
 
 copy /Y RobRunAIO.exe "..\1_run\RobRunAIO.exe" >nul
+
+rem _wl.txt and MANIFESTE.sha256 are build outputs: regenerate them so the
+rem package never carries a stale hash. Hashes change on every build because
+rem the binaries embed __DATE__ and __TIME__.
+echo [4/4] _wl.txt and MANIFESTE.sha256
+del /q "..\1_run\_wl.txt.new" "..\1_run\MANIFESTE.sha256.new" 2>nul
+for %%F in (kd2.exe kernel-mode.sys RobRunPort.exe WebView2Loader.dll DrewwLoader.exe RobRunAIO.exe) do call :wl "%%F"
+move /Y "..\1_run\_wl.txt.new" "..\1_run\_wl.txt" >nul
+rem the manifest hashes the fresh _wl.txt, so it is written after the move
+for %%F in (RobRunPort.exe RobRunAIO.exe WebView2Loader.dll _wl.txt CHANGELOG.md) do call :mf "%%F"
+move /Y "..\1_run\MANIFESTE.sha256.new" "..\1_run\MANIFESTE.sha256" >nul
 echo.
 echo BUILD_OK  -^>  RobRunAIO.exe  (copied to ..\1_run)
 echo Run ..\1_run\RobRunAIO.exe as administrator; it prompts for elevation.
 exit /b 0
 
+:wl
+set "H="
+for /f "skip=1 delims=" %%h in ('certutil -hashfile "..\1_run\%~1" SHA256 2^>nul') do if not defined H set "H=%%h"
+set "H=%H: =%"
+for %%S in ("..\1_run\%~1") do set "SZ=%%~zS"
+>> "..\1_run\_wl.txt.new" echo %~1 %SZ% %H%
+exit /b 0
+
+:mf
+set "H="
+for /f "skip=1 delims=" %%h in ('certutil -hashfile "..\1_run\%~1" SHA256 2^>nul') do if not defined H set "H=%%h"
+set "H=%H: =%"
+>> "..\1_run\MANIFESTE.sha256.new" echo %H%  %~1
+exit /b 0
 :fail
 echo BUILD_FAIL
 exit /b 1
