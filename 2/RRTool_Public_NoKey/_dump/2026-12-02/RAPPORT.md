@@ -1334,3 +1334,16 @@ Les deux garde-fous sont presents, rien a remettre :
 - `g_last_hold` declare rr_exp.c:69, compare et arme en 1324-1325, vide au retrait 1257, au
   resolve 1384 et au changement de mode 1444. Une seule ecriture par conteneur.
 - Ligne WRITE rr_exp.c:1367-1370, avec `via`, `dict`, `list`, `touched` et les compteurs par champ.
+
+### Paquet v-test18
+
+`distrib/v-test18/` : cinq fichiers, manifeste complet verifie. Tag provisoire sur ad16083, builds,
+paquet, tag deplace ; ad16083 reste ancetre.
+
+| fichier | SHA-256 |
+|---|---|
+| _wl.txt | 764A16B7202E131228ED39A0197B6D57CF49A7AFC01EC6953901198198B56696 |
+| CHANGELOG.md | 49E16E4BF99CA0064F2EEF06EB4436F4438F3F720F83252A96BB556058F4AC78 |
+| RobRunAIO.exe | F13C8B544E5B043D5CC86E8DE65972DD1E3E532685DDD3BAD30B128A51864593 |
+| RobRunPort.exe | 59BBE529DC33513F82465770DD29D6EAE4A4EC48C4457E1AC385293BE1BB1506 |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
