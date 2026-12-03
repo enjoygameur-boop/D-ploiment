@@ -1063,3 +1063,16 @@ generique ecrit `cle=int`, donc `exp_mode=0` et non `hold`.
 Ligne corrigee : **rr_esp.c:323-329**, dans `cfg_save_at`. La cle `exp_mode` est ecrite en clair par
 une table locale (`hold`, `hold_shine`, `all`), valeur hors bornes ramenee a `hold`, et les autres
 cles gardent la forme numerique.
+
+### Paquet v-test11
+
+`distrib/v-test11/` : cinq fichiers, manifeste complet verifie. Tag provisoire sur b6a73ea, builds,
+paquet, tag deplace ; b6a73ea reste ancetre.
+
+| fichier | SHA-256 |
+|---|---|
+| _wl.txt | 0142C1C9103F9307835139FC40DC79754C7413804220F60884A274D6E1BDE13C |
+| CHANGELOG.md | DB46D4C405A4B25A8CC210E4ABB7956FA1A7C082802BEDB36AFA6BF5683B9150 |
+| RobRunAIO.exe | 76AC42EFEA1BFD7228C16FEE06F27336394EED5C18F7313DA41EC7C4267AF223 |
+| RobRunPort.exe | FCDA70D498545FD01392235BE39F4097FE3728061F7EDC078E64D4BFDF5EF9A7 |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
