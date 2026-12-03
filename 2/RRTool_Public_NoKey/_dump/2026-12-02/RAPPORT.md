@@ -981,3 +981,17 @@ hold+0x58 passse par `EXP_TIME`, montee par defaut a 0.005f (rr_exp.c:64). Journ
 
 Trois drapeaux exclusifs : `FS_HOLD_ONLY` (hold+0x58), `FS_HOLD_SHINE` (plus desc+0x40), `FS_ALL`
 (les trois, defaut), selectionnes en tete de rr_exp.c:65-77. `zero_desc` est coupe par `#if`.
+
+### Paquet v-test9
+
+`distrib/v-test9/` : cinq fichiers, manifeste complet verifie. Tag provisoire sur 09bbcad, builds, paquet,
+tag deplace sur ce commit ; 09bbcad reste ancetre. Premiere ligne attendue :
+`RobRunESP selftest version v-test9-dirty tag v-test9 sha 09bbcad build ...`.
+
+| fichier | SHA-256 |
+|---|---|
+| _wl.txt | BA3B231F0372A592F3B13B98715AD8EBCDD273016B7884D244D03ED446B08794 |
+| CHANGELOG.md | 24D5C4A85EC76CD67D8D56011E2127EB7D20060BE4BD9E4B6E9475DC85F279D0 |
+| RobRunAIO.exe | BDFE76CC78117F5C1331555AC4317EBF00E8C48E7AA2DE5289E4260E66FB85C1 |
+| RobRunPort.exe | 37653B5411211DF0BBC3BB37EDB33030E8166227758B564B6D8D1AC27CA02A7F |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
