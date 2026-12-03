@@ -122,6 +122,18 @@ static DWORD    g_last_scan = 0;
 static uint64_t g_anchor = 0;       /* first character of the last scan    */
 static char     g_status[256] = "idle";
 
+/* Klass BattleCharacterStateModel, memorise au premier succes. u_is resout le
+ * nom a chaque appel (rr_unity.c:45-62) ; le modele d etat est lu a chaque
+ * entree. Vide avec l identite. */
+static uint64_t g_k_state;
+static int state_model(uint64_t state) {
+    if (!PL(state)) return 0;      /* rejette aussi le zero, PL exige >= 0x10000 */
+    if (g_k_state) return rr_u64(state) == g_k_state;
+    if (!u_is(state, "BattleCharacterStateModel")) return 0;
+    g_k_state = u_klass(state);
+    return 1;
+}
+
 typedef struct { float p[4], q[4], s[4]; } MESH_TRS;
 typedef struct {
     uint64_t obj, tr, skel;
@@ -137,7 +149,7 @@ typedef struct {
     int      cham_ready;
     DWORD    mesh_view_at;          /* last fully validated view mapping */
     int32_t  id;
-    int      armor, crouch, local;
+    int      armor, crouch, local, dead;
     int      inveh, vehicle_id;
     float    dist;
     char     role[20];
@@ -945,7 +957,10 @@ void game_chain_diag(FILE* f) {
     }
     if (PL(ue)) {
         uint64_t game = rr_u64(ue + RR_OFF_ENTRY_GAME);
-        uint64_t model = PL(game) ? rr_u64(game + RR_OFF_GAME_MODEL) : 0;
+        /* 0xD8: GameModel (dump 1706247) ; 0xD0 is BuiltInModel (1706245), a
+         * plausible pointer that must not be followed as a GameModel. */
+        uint64_t model = (PL(game) && u_is(game, "Game")) ? rr_u64(game + RR_OFF_GAME_MODEL) : 0;
+        if (PL(model) && !u_is(model, "GameModel")) model = 0;
         uint64_t bm = PL(model) ? rr_u64(model + RR_OFF_GAME_BATTLE) : 0;
         uint64_t be = PL(bm) ? rr_u64(bm + RR_OFF_BATTLE_ENTITIES) : 0;
         uint64_t w1 = PL(be) ? rr_u64(be + RR_OFF_BATTLE_WORLD) : 0;
@@ -1222,7 +1237,9 @@ void game_gom_diag(FILE* f) {
                         fprintf(f, " entry=0x%llX", (unsigned long long)ue);
                         if (PL(ue)) {
                             uint64_t game = rr_u64(ue + RR_OFF_ENTRY_GAME);
-                            uint64_t model = PL(game) ? rr_u64(game + RR_OFF_GAME_MODEL) : 0;
+                            uint64_t model = (PL(game) && u_is(game, "Game"))
+                                ? rr_u64(game + RR_OFF_GAME_MODEL) : 0;
+                            if (PL(model) && !u_is(model, "GameModel")) model = 0;
                             uint64_t bm = PL(model) ? rr_u64(model + RR_OFF_GAME_BATTLE) : 0;
                             uint64_t be = PL(bm) ? rr_u64(bm + RR_OFF_BATTLE_ENTITIES) : 0;
                             uint64_t world = PL(be) ? rr_u64(be + RR_OFF_BATTLE_WORLD) : 0;
@@ -1486,7 +1503,7 @@ static int hidden_object_find(uint64_t character, HIDE_OBJECT* out) {
     uint64_t world = g_world;
     if (!PL(world) || rr_u64(world) != g_k_world) return 0;
     uint64_t state = rr_u64(character + RR_OFF_CHAR_STATE);
-    if (!u_is(state, "BattleCharacterStateModel")) return 0;
+    if (!state_model(state)) return 0;
     uint64_t hidden = rr_u64(state + RR_OFF_STATE_HIDDEN);
     if (!u_is(hidden, "CharacterHideObjectStateModel")) return 0;
     uint64_t data = rr_u64(hidden + RR_OFF_HIDDEN_ID_DATA);
@@ -1571,7 +1588,7 @@ int rr_char_is_knocked(uint64_t character)
 
     if (!character) return 0;
     state = rr_u64(character + RR_OFF_CHAR_STATE);
-    if (!state || !PL(state) || !u_is(state, "BattleCharacterStateModel")) return 0;
+    if (!state_model(state)) return 0;
 
     model = rr_u64(state + RR_OFF_CHAR_KNOCK_MODEL);
     if (!model || !PL(model)) return 0;
@@ -1662,13 +1679,154 @@ static uint64_t sim_for_server(uint64_t server) {
     return 0;
 }
 
+/* Local-player identity, resolved outside the roster enumeration.
+ * BattleEntitiesModel.Player (0xD0, dump 238670) is the local PlayerEntityModel
+ * (dump 362755); its ServerModel (0x20, dump 362761) is the local
+ * BattleCharacterModel and PlayerEntityModel.PublicId (0x28, dump 362762) is
+ * the account identity. The character EntityId is read on that model. The EOS
+ * product user id of the matching slot (BattleCharacterSlotData.EOSProductUserId
+ * 0x38, dump 213639) is kept as the last resort when the EntityId is unusable.
+ * The slot public id (0x28, dump 213635) serves as the middle resort. */
+typedef struct { int32_t id; int64_t public_id; char eos[40]; int known; } RR_LOCAL_ID;
+static RR_LOCAL_ID g_local_id;
+static uint64_t g_k_pbm;   /* klass PlayerBattleModel, 0 tant qu'inconnu.
+                            * u_is resout le nom a chaque appel (rr_unity.c:45-62) :
+                            * le repli etant terminal, le klass est memorise. */
+
+/* Iterate BattleCharacterSlotsModel.Slots: entries are keyed by EntityId and
+ * carry a BattleCharacterSlotModel at +0x10. */
+static int slot_dict(int* n, uint64_t* entries) {
+    uint64_t battle = g_battle, slots, dict;
+    if (!PL(battle) || !PL(g_world) || !g_cs_ready) return 0;
+    if (rr_u64(battle + RR_OFF_BATTLE_WORLD) != g_world) return 0;
+    slots = rr_u64(battle + RR_OFF_BATTLE_SLOTS);
+    if (!PL(slots)) return 0;
+    dict = rr_u64(slots + 0x18);
+    int stride = 0;
+    if (!u_dict(dict, n, entries, &stride)) return 0;
+    return *n > 0 && *n <= 4096 && stride == 0x18;
+}
+
+/* BattleCharacterSlotData of that EntityId, 0 when absent. */
+static uint64_t slot_data_for(int32_t id) {
+    int n = 0, stride = 0;
+    uint64_t entries = 0;
+    if (!slot_dict(&n, &entries)) return 0;
+    for (int i = 0; i < n; ++i) {
+        uint8_t e[0x18];
+        int32_t key;
+        uint64_t slot, data;
+        if (!rr_read(entries + (uint64_t)i * 0x18, e, sizeof(e))) continue;
+        memcpy(&key, e + 8, 4);
+        if (key != id) continue;
+        memcpy(&slot, e + 0x10, 8);
+        if (!PL(slot)) continue;
+        data = rr_u64(slot + RR_OFF_SLOT_DATA);
+        return PL(data) ? data : 0;
+    }
+    return 0;
+}
+
+/* EOS user id string of a slot data, empty when unreadable. */
+static void slot_eos(uint64_t data, char* out, size_t cap) {
+    uint64_t ref = PL(data) ? rr_u64(data + RR_OFF_SLOT_USER_ID) : 0;
+    uint64_t str = PL(ref) ? rr_u64(ref + RR_OFF_REF_VALUE) : 0;
+    out[0] = 0;
+    if (PL(str)) u_string(str, out, cap);
+}
+
+/* Drop the identity when the world is abandoned or replaced, and the cached
+ * klass with it: a new process can map PlayerBattleModel elsewhere. */
+static void local_identity_drop(void) {
+    memset(&g_local_id, 0, sizeof(g_local_id));
+    g_local_id.id = -1;
+    g_k_pbm = 0;
+    g_k_state = 0;
+}
+
+/* Re-resolve the identity once per roster pass. */
+static void local_identity_refresh(void) {
+    RR_LOCAL_ID id;
+    memset(&id, 0, sizeof(id));
+    id.id = -1;
+    if (PL(g_battle) && PL(g_world) && rr_u64(g_battle + RR_OFF_BATTLE_WORLD) == g_world) {
+        uint64_t player = rr_u64(g_battle + RR_OFF_BATTLE_PLAYER);
+        if (PL(player) && u_is(player, "PlayerEntityModel")) {
+            uint64_t server = rr_u64(player + RR_OFF_PLAYER_SERVER);
+            if (PL(server) && rr_u64(server) == g_k_char) {
+                id.known = 1;
+                if (!rr_read(player + RR_OFF_PLAYER_PUBLIC, &id.public_id, sizeof(id.public_id)))
+                    id.public_id = 0;
+                if (!rr_read(server + RR_OFF_CHAR_ID, &id.id, sizeof(id.id))) id.id = -1;
+                if (!id.public_id) id.public_id = 0;
+                if (id.id > 0) slot_eos(slot_data_for(id.id), id.eos, sizeof(id.eos));
+            }
+        }
+    }
+    g_local_id = id;
+}
+
+/* Local-player test by identity. Each level can only confirm; the
+ * PlayerBattleModel klass test is the terminal last resort, so an unusable or
+ * absent identity always falls back to it. Every dereference carries its own
+ * PL guard; no level needs a counter, the fallback is unconditional.
+ *
+ * The three levels are tried in order because they are cheaper and more
+ * precise than the fallback: EntityId (dump 196476), then slot PublicId
+ * (dump 213635), then slot EOS user id (dump 213639). A mismatch never returns
+ * early, so a stale or partial local id cannot mask the fallback.
+ *
+ * Bootstrap window, bounded: the identity needs g_battle, which comes from the
+ * UnityEntry chain (game_init) or from battle_scan (world -> BattleEntitiesModel)
+ * and never from the roster, so there is no circularity. Until the first
+ * successful local_identity_refresh on a battle matching the current world, all
+ * three levels are unavailable and the klass fallback answers. The window is
+ * re-entered on every world change, because a stale identity is dropped with
+ * the world. */
+static int char_is_local(uint64_t p) {
+    int32_t id = -1;
+
+    if (!PL(p)) return 0;
+
+    if (g_local_id.known) {
+        /* Level 1: EntityId, when the local id is assigned. */
+        if (g_local_id.id > 0 && rr_read(p + RR_OFF_CHAR_ID, &id, sizeof(id)) && id > 0) {
+            if (id == g_local_id.id) return 1;
+        }
+        /* Level 2: slot PublicId, when the local public id is non-zero. */
+        if (g_local_id.public_id) {
+            uint64_t data = id > 0 ? slot_data_for(id) : 0;
+            int64_t pub = 0;
+            if (PL(data) && rr_read(data + RR_OFF_SLOT_PUBLIC_ID, &pub, sizeof(pub)) &&
+                pub && pub == g_local_id.public_id)
+                return 1;
+        }
+        /* Level 3: slot EOS user id, when the local string is non-empty. */
+        if (g_local_id.eos[0]) {
+            char eos[40];
+            slot_eos(id > 0 ? slot_data_for(id) : 0, eos, sizeof(eos));
+            if (eos[0] && !strcmp(eos, g_local_id.eos)) return 1;
+        }
+    }
+
+    /* Last resort, in every case: the local PlayerBattleModel (dump 196614). */
+    {
+        uint64_t pbm = rr_u64(p + RR_OFF_CHAR_PBM);
+        if (!PL(pbm)) return 0;
+        if (g_k_pbm) return rr_u64(pbm) == g_k_pbm;   /* cached klass */
+        if (!u_is(pbm, "PlayerBattleModel")) return 0;
+        g_k_pbm = u_klass(pbm);
+        return 1;
+    }
+}
+
 static void fill_entry(ENT_CACHE* c, uint64_t p) {
     memset(c, 0, sizeof(*c));
     c->obj = p;
     c->armor = -1;
     c->crouch = -1;
     c->vehicle_id = -1;
-    c->local = PL(rr_u64(p + RR_OFF_CHAR_PBM));
+    c->local = char_is_local(p);
 
     uint8_t head[0x60];
     if (!rr_read(p, head, sizeof(head))) { c->obj = 0; return; }
@@ -1727,6 +1885,18 @@ static void fill_entry(ENT_CACHE* c, uint64_t p) {
         if (PL(pub)) {
             uint64_t bd = rr_u64(pub + RR_OFF_PUBLIC_ARMOR);
             if (PL(bd)) { uint8_t b = 0; if (rr_read(bd + RR_OFF_PRIM_VALUE, &b, 1)) c->armor = b; }
+        }
+    }
+    /* Death sits on the state model, not on the character: StateModel (0x1E8,
+     * dump 196584) -> _isDeadModel (0x10, dump 195140) -> bool value (+0x18).
+     * The 0xF0 slot of BattleCharacterModel is IsDead, an IPrimitiveModel<bool>
+     * pointer (dump 196522), never a bool. */
+    {
+        uint64_t state = rr_u64(p + RR_OFF_CHAR_STATE);
+        if (state_model(state)) {
+            uint64_t dm = rr_u64(state + RR_OFF_STATE_ISDEAD);
+            uint8_t b = 0;
+            if (PL(dm) && rr_read(dm + RR_OFF_PRIM_VALUE, &b, 1)) c->dead = b ? 1 : 0;
         }
     }
     uint64_t wm = rr_u64(p + RR_OFF_CHAR_WEAPON);
@@ -2040,6 +2210,7 @@ static int instance_scan(uint64_t lo, uint64_t hi) {
         }
         /* A recycled world pointer must never turn into a heap-wide roster. */
         g_world = 0;
+        local_identity_drop();
         if (g_cs_ready) EnterCriticalSection(&g_cache_cs);
         g_ncache = 0;
         g_nvehicles = 0;
@@ -2129,6 +2300,7 @@ static DWORD WINAPI scan_worker(LPVOID p) {
                      * recycled object address must not reuse its old anchor. */
                     memset(g_motion, 0, sizeof(g_motion));
                     g_world = roots.world;
+                    local_identity_drop();
                     g_k_world = u_klass(roots.world);
                     InterlockedExchange64((volatile LONG64*)&g_views_updater, 0);
                     InterlockedExchange64((volatile LONG64*)&g_aim_updater, 0);
@@ -2167,6 +2339,7 @@ static DWORD WINAPI scan_worker(LPVOID p) {
             memset(g_motion, 0, sizeof(g_motion));
             g_cam_obj = 0;
             g_world = 0;
+            local_identity_drop();
             if (PL(was)) g_saved_world = was;
             find_heap_regions();
             g_world = find_world_instance();
@@ -2211,6 +2384,7 @@ static DWORD WINAPI scan_worker(LPVOID p) {
             uint64_t current = find_world_instance();
             if (PL(current) && current != g_world) {
                 g_world = current;
+                local_identity_drop();
                 if (g_cs_ready) EnterCriticalSection(&g_cache_cs);
                 g_nvehicles = 0;
                 if (g_cs_ready) LeaveCriticalSection(&g_cache_cs);
@@ -2492,7 +2666,7 @@ static DWORD WINAPI world_scan_thread(LPVOID arg) {
                 uint64_t obj = rr_u64(entries + (uint64_t)k * stride + 0x10);
                 if (!PL(obj) || rr_u64(obj) != g_k_char) continue;
                 ++live;
-                if (PL(rr_u64(obj + RR_OFF_CHAR_PBM))) has_local = 1;
+                if (PL(obj) && char_is_local(obj)) has_local = 1;
             }
             if (has_local) {
                 if (InterlockedCompareExchange(&s->found, 1, 0) == 0) s->result = w;
@@ -2733,13 +2907,14 @@ static void cache_roster_identity(ENT_CACHE* stage, int count) {
         int j; for (j = 0; j < count && stage[j].id != key; ++j) {}
         if (j == count) continue;
         uint64_t data = rr_u64(slot + 0x10);
-        uint64_t idref = PL(data) ? rr_u64(data + 0x20) : 0;
+        uint64_t idref = PL(data) ? rr_u64(data + RR_OFF_SLOT_ENTITY_ID) : 0;
         int32_t id = -1;
         if (!PL(idref) || !rr_read(idref + 0x18, &id, sizeof(id)) || id != key) continue;
-        uint64_t ref = rr_u64(data + 0x30); /* BattleCharacterSlotData.Nickname */
-        uint64_t str = PL(ref) ? rr_u64(ref + RR_OFF_REF_VALUE) : 0;
+        /* Nickname left BattleCharacterSlotData; it is a plain string on the
+         * slot model (dump line 195248). ClanTag stays at data+0x30. */
+        uint64_t str = rr_u64(slot + RR_OFF_SLOT_NICKNAME);
         if (PL(str)) u_string(str, stage[j].name, sizeof(stage[j].name));
-        ref = rr_u64(data + 0x38); /* BattleCharacterSlotData.ClanTag */
+        uint64_t ref = rr_u64(data + 0x30); /* BattleCharacterSlotData.ClanTag */
         str = PL(ref) ? rr_u64(ref + RR_OFF_REF_VALUE) : 0;
         if (PL(str)) u_string(str, stage[j].clan_tag, sizeof(stage[j].clan_tag));
     }
@@ -2907,6 +3082,7 @@ static uint64_t find_battle_instance(void) {
  * fall back to the world dictionary. */
 static int cache_from_entities(void) {
     if (!PL(g_battle) || !g_k_char || !PL(g_world)) return -1;
+    local_identity_refresh();
     uint64_t battle_klass = rr_u64(g_battle);
     if (!battle_klass || !class_named(battle_klass, "BattleEntitiesModel")) return -1;
     uint64_t world_ref = rr_u64(g_battle + RR_OFF_BATTLE_WORLD);
@@ -2965,6 +3141,7 @@ static int cache_from_entities(void) {
 
 static int cache_from_world(void) {
     if (!PL(g_world) || !g_k_world) return -1;
+    local_identity_refresh();
     uint64_t klass = 0, dict = 0;
     if (!rr_read(g_world, &klass, sizeof(klass))) return -2;
     if (klass != g_k_world) return -1;
@@ -3310,13 +3487,15 @@ void game_reattach_reset(void) {
     g_aim_updater = 0;
     g_saved_pid = 0;
     g_saved_world = 0;
+    local_identity_drop();
     g_nregions = 0;
     g_nheap = 0;
 }
 
 /* Address of the local player's BattleCharacterModel, 0 when the roster is not
  * published yet. Read-only view of the cache under the same lock the scan
- * worker uses. */
+ * worker uses. The local flag is the one fill_entry set through char_is_local(),
+ * so this reader carries no separate type test. */
 uint64_t rr_local_player(void) {
     uint64_t obj = 0;
     int i;
@@ -5008,6 +5187,7 @@ int game_init(void) {
     dlog("init start pid=%u", g_rr_pid);
 
     /* Dynamic discovery: nothing from the previous process is trusted. */
+    local_identity_drop();
     find_heap_regions();
     dlog("regions=%d after %lu ms", g_nregions, (unsigned long)(GetTickCount() - t0));
 
@@ -5119,6 +5299,8 @@ int game_is_aiming(void) {
     if (!PL(world) || !PL(local) || rr_u64(world) != g_k_world || rr_u64(local) != g_k_char) return 0;
     uint64_t priv = rr_u64(local + 0x10);
     if (!PL(priv) || !class_named(rr_u64(priv), "BattleCharacterPrivateModel")) return 0;
+    /* BattleCharacterPrivateModel.Aiming, dump line 195465 ; 0x1F0 vise aussi
+     * BattleCharacterModel.RigidBodyEnabled (196586), classe differente. */
     uint64_t aiming = rr_u64(priv + 0x1F0);
     if (!PL(aiming) || !class_named(rr_u64(aiming), "AimingModel")) return 0;
     uint64_t data = rr_u64(aiming + 0x10);
@@ -5370,6 +5552,7 @@ static int snapshot_read(RR_PLAYER* out, int max, RR_CAMERA* cam) {
         if (snap[i].cham_ready) p->cham_rig = snap[i].cham_native[0];
         p->armor = snap[i].armor;
         p->crouch = snap[i].crouch;
+        p->dead = snap[i].dead;
         p->local = snap[i].local;
         p->hidden_in_object = snap[i].hidden_in_object;
         if (cfg->aa_ignore_knocked) p->knocked = rr_char_is_knocked(snap[i].obj);

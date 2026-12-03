@@ -54,7 +54,29 @@ stall: `game_init()` only uses the dictionary path and leaves the heap fallback
 to the scan worker, and that fallback runs in bounded 3-second passes from a
 rotating region cursor instead of blocking the worker for a whole sweep.
 
-## Check the overlay offline
+## Release tagging and package order
+
+A release build is built on a tagged commit, and the tag must stay behind the
+package commit. Order:
+
+```powershell
+git commit -am "release code"          # A, the release commit
+git tag -a v-testN -m "..."            # provisional tag on A
+Push-Location .\2_src_port; cmd /c build_port.bat; Pop-Location
+cmd /c 2_src_port\build_aio.bat
+# assemble distrib\v-testN, write CHANGELOG.md and the full MANIFESTE.sha256
+git commit -am "distrib: v-testN"      # B, the package commit
+git tag -f -a v-testN -m "..." B       # the tag now carries the package commit
+git describe --tags --exact-match HEAD # must succeed on B
+```
+
+`build_port.bat` refuses an untagged HEAD, a tag that does not resolve, and a
+tag that is not an ancestor of HEAD (`git merge-base --is-ancestor`). It bakes
+`RR_TAG_SHA` and `RR_TAG_ANCESTOR` into `version.h`; the self-test fails when
+the recorded tag SHA does not match the build SHA or when the ancestor flag is
+not 1. Moving the tag afterwards keeps both true, because the tag SHA stays an
+ancestor of HEAD.
+
 
 ```powershell
 Push-Location .\2_src_port

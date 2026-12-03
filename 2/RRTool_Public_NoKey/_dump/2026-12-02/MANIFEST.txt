@@ -1,0 +1,9 @@
+# Rob Run dump 2026-12-02 (analyse statique seule, jeu non lance)
+# Tool: tools/Il2CppDumper_TetzkatLipHoka_v6.8.2/bin/aot-win-x64/Il2CppDumper.exe v6.8.2
+# Commande: Il2CppDumper.exe "<GameAssembly.dll>" "<global-metadata.dat>" "_dump/2026-12-02"
+# Repertoire de sortie jamais ecrase.
+gameassembly.dll 148395008 1ACC9A95CCC2FC2A5C4D202B41124B612A63E155A61D83201ED4F1458E4BF2D5
+global-metadata.dat 32105092 3D8BDF0153E4CB055028AF9064CD380D15D0BE67D9330E6A159FD9B353EFCA60
+dump.cs 81931805 505C26B5FEBFC095B464CB380F74DBE00EB1067A73F04F5A9BBB2295086CACB3
+dump.log 255
+rva_scan.txt 2332

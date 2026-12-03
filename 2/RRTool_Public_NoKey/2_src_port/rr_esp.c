@@ -320,6 +320,13 @@ static int cfg_save_at(const wchar_t* path, const BR_Config* b) {
     for (size_t i = 0; i < sizeof(g_cfg_ints) / sizeof(g_cfg_ints[0]); ++i) {
         const CFG_INT* field = &g_cfg_ints[i];
         int value = *(const int*)((const char*)b + field->offset);
+        /* exp_mode est lu en clair par cfg_load_exp : ecrit en texte, pas en nombre. */
+        if (!strcmp(field->key, "exp_mode")) {
+            static const char* const m[] = { "hold", "hold_shine", "all" };
+            fprintf(f, "%s=%s\n", field->key,
+                    (value >= 0 && value <= 2) ? m[value] : m[0]);
+            continue;
+        }
         fprintf(f, "%s=%d\n", field->key, value);
     }
     for (int i = 0; i < BR_COLOR_COUNT; ++i)
@@ -330,6 +337,30 @@ static int cfg_save_at(const wchar_t* path, const BR_Config* b) {
     if (ok && MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return 1;
     DeleteFileW(temp);
     return 0;
+}
+
+/* Mode du fast scan en clair : exp_mode=hold, hold_shine ou all. Premier
+ * fichier retenu, relu seul car les cles sont textuelles. */
+static int cfg_load_exp(const wchar_t* path, BR_Config* b) {
+    FILE* f = _wfopen(path, L"r");
+    char line[256];
+    static const char* const names[] = { "hold", "hold_shine", "all" };
+    int found = 0, i;
+    if (!f) return 1;
+    while (!found && fgets(line, sizeof(line), f)) {
+        char* nl = strpbrk(line, "\r\n");
+        char* value;
+        if (nl) *nl = 0;
+        if (strncmp(line, "exp_mode", 8)) continue;
+        value = line + 8;
+        while (*value == ' ' || *value == '\t') value++;
+        if (*value == '=') value++;
+        while (*value == ' ' || *value == '\t') value++;
+        for (i = 0; i < 3 && !found; i++)
+            if (!_stricmp(value, names[i])) { b->exp_mode = i; found = 1; }
+    }
+    fclose(f);
+    return 1;
 }
 
 static int cfg_load_at(const wchar_t* path, BR_Config* b) {
@@ -369,10 +400,13 @@ static int cfg_load_at(const wchar_t* path, BR_Config* b) {
         else if (br_config_set(&loaded, line, (int)number)) {
             if (!strcmp(line, "aa_los_on")) have_los = 1;
             if (!strcmp(line, "aa_bone")) have_bone = 1;
+        } else if (!strcmp(line, "exp_mode")) {
+            if (number >= 0 && number <= 2) loaded.exp_mode = (int)number;
         }
     }
     int ok = !ferror(f);
     fclose(f);
+    if (ok) ok = cfg_load_exp(path, &loaded);
     if (ok) {
         if (!have_los && legacy_visible >= 0) loaded.aa_los_on = legacy_visible;
         if (!have_bone && legacy_head >= 0) loaded.aa_bone = legacy_head ? 0 : 1;
@@ -380,6 +414,7 @@ static int cfg_load_at(const wchar_t* path, BR_Config* b) {
         BR_SETTINGS(BR_APPLY)
 #undef BR_APPLY
         memcpy(b->color, loaded.color, sizeof(b->color));
+        { extern void exp_set_mode_from_config(int); exp_set_mode_from_config(b->exp_mode); }
     }
     return ok;
 }
@@ -1033,6 +1068,10 @@ static int run_dump(const char* args) {
 }
 
 static int g_fail = 0;
+/* Version affichee par le selftest, premiere ligne de sa sortie. version.h est
+ * genere par build_port.bat depuis git describe et le tag exact du HEAD. */
+#include "version.h"
+
 static void check(int cond, const char* what) {
     out("  [%s] %s\n", cond ? "PASS" : "FAIL", what);
     if (!cond) g_fail++;
@@ -2611,7 +2650,16 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     }
     if (mode_test) {
         out_open("selftest.log");
-        out("RobRunESP selftest\n");
+        out("RobRunESP selftest version %s tag %s sha %s build " __DATE__ " " __TIME__ "\n",
+            RR_VERSION, RR_TAG, RR_BUILD_SHA);
+        /* Le tag doit prefixer la description git et pointer un ancetre du HEAD. */
+        check(strncmp(RR_VERSION, RR_TAG, strlen(RR_TAG)) == 0, "version prefix matches tag");
+        check(RR_BUILD_SHA[0] != 0, "build sha present");
+        /* Pas d egalite tag/build : le tag est deplace sur le commit de paquet
+         * apres le build, il ne peut donc plus commencer par le SHA de build.
+         * L ancetre, lui, reste vrai et c est la garantie testee. */
+        check(RR_TAG_SHA[0] != 0, "tag sha present");
+        check(RR_TAG_ANCESTOR == 1, "tag is an ancestor of HEAD");
         int rc = run_selftest();
         if (getenv("RR_PAUSE")) { out("press enter..."); (void)getchar(); }
         out_close();

@@ -34,7 +34,10 @@ enum { RR_LOCAL_CONFIRMED = 1, RR_LOCAL_ESTIMATED = 2 };
 /* BattleModel.WorldEntitiesModel: fallback when the primary link
  * (BattleEntitiesModel + RR_OFF_BATTLE_WORLD) is not populated yet. The
  * generated headers do not carry this field, so keep it in sync with the
- * dump: the 2026-11-12 build moved it from 0x510 to 0x518. */
+ * dump: the 2026-11-12 build moved it from 0x510 to 0x518. Both links exist in the 2026-12-02 dump and are kept: the
+ * primary stays 0x60 (BattleEntitiesModel._worldEntitiesModel, dump line
+ * 238652), the fallback stays 0x518 (BattleModel.WorldEntitiesModel, dump line
+ * 239639); 0x510 now holds BattleModel.PhysicsBodiesModel. */
 #define RR_OFF_BATTLE_WORLD_B 0x518u
 
 /* A player in both groups must pass both switches. */

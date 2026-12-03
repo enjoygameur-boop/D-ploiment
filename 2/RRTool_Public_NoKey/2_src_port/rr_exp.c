@@ -21,10 +21,14 @@
 #include <string.h>
 #include <stdarg.h>
 #include "rr_mem.h"
+#include "rr_unity.h"
 #include "menu_bridge.h"
 #include "rr_exp.h"
 
 #define EXP_OFF      0x58
+/* 1 = patches de code minss, 0 = ecriture de donnees seule (defaut).
+ * Le patch de code provoquait l exception interne E-0904. */
+#define EXP_USE_CODE_PATCH 0
 #define EXP_MAX_INST 32
 #define EXP_WRITE_MS 5
 #define EXP_LOG 1
@@ -46,6 +50,35 @@ static int      g_write_regions;
 static uint64_t g_cur;
 static int      g_budget;
 static uint64_t g_type_begin, g_type_end;
+
+/* Objet InventoryRevealViewDescriptions retenu. Les ecritures se font sur ses
+ * champs, plus de patch de code (D4). */
+static uint64_t g_hold;
+static int      g_writes;      /* ecritures reelles de la passe */
+static int      g_touched;     /* entrees parcourues et ecrites */
+static int g_w58, g_w40, g_w68; /* ecritures par champ de la passe */
+
+/* Duree fixe, calibree sur le pire cas mesure : 0.02 s tient sur une machine a
+ * 19 FPS. Aucune regulation : ni periode, ni frame, ni original. */
+#define EXP_DUR 0.02f
+/* Garde : la branche liste lit ces deux constantes, sous #if 0. */
+#define EXP_MAX_ENTRIES 500
+#define EXP_HOLD_TIME   0x58u  /* TimeToOneCellBorder, dump 307445 */
+
+static int g_mode = RR_EXP_HOLD;
+static uint64_t g_last_hold;
+static const char* mode_name(int m) {
+    return m == RR_EXP_ALL ? "all" : m == RR_EXP_HOLD_SHINE ? "hold_shine" : "hold";
+}
+
+
+#define EXP_HOLD_LIST   0x18u  /* _list, dump 307422 */
+#define EXP_HOLD_DICT   0x20u  /* _dictionary, dump 307423 */
+#define EXP_ENTRY_DESC  0x10u  /* Pair.Description, dump 307405 */
+#define EXP_DESC_SHINE  0x40u  /* ShineSettings.Duration, 0x18 + 0x28, dump 461575 */
+#define EXP_DESC_ICON   0x68u  /* IconRevealSettings.Duration, 0x50 + 0x18, dump 461469 */
+#define EXP_DESC_GLOW   0x58u  /* IconRevealSettings.GlowColor, 0x50 + 0x8, PaletteColor = classe : non utilise */
+#define EXP_DESC_WRITES 2
 
 static int name_ok(uint64_t cand);
 static int hold(void);
@@ -1012,8 +1045,8 @@ static int name_ok(uint64_t cand) {
 
 /* ---- patch get/set TimeToOneCellBorder par RVA ---- */
 
-#define EXP_GET_RVA  0x843A30ull
-#define EXP_SET_RVA  0x900920ull
+#define EXP_GET_RVA  0x8465D0ull   /* InventoryRevealViewDescriptions.get_TimeToOneCellBorder, dump 2026-12-02 line 307512 */
+#define EXP_SET_RVA  0x9089A0ull   /* InventoryRevealViewDescriptions.set_TimeToOneCellBorder, dump 2026-12-02 line 307516 */
 #define EXP_GETLEN   5
 #define EXP_SETLEN   8
 
@@ -1022,9 +1055,23 @@ static const uint8_t EXP_GET_PATCH[EXP_GETLEN] = { 0x0F, 0x57, 0xC0, 0xC3, 0x58 
 static const uint8_t EXP_SET_ORIG[EXP_SETLEN]  = { 0xF3, 0x0F, 0x11, 0x49, 0x58, 0xC3, 0xCC, 0xCC };
 static const uint8_t EXP_SET_PATCH[EXP_SETLEN] = { 0xC7, 0x41, 0x58, 0x00, 0x00, 0x00, 0x00, 0xC3 };
 
-#define EXP_DLY1_RVA 0xA5D5C4ull
-#define EXP_DLY2_RVA 0xA5E722ull
-#define EXP_DLY3_RVA 0xA5E754ull
+/* dly1 dans ExternalRestrictedItemViewUpdater.OnUpdate (start 0xA67100,
+ * dump line 307788) + 0x1164 ; le motif y est unique.
+ * dly2/dly3 existent en deux copies, dans deux methodes de la meme classe :
+ * InventoryItemIconRevealFxView.ApplySettings (start 0xA691D0, dump line
+ * 307614) aux sites A 0xA693C2 / 0xA693F4, et
+ * ApplyMaterialProperties (start 0xA69050, dump line 307629) aux sites B
+ * 0xA6914C / 0xA6917E. Les deltas relatifs sont identiques d une copie a
+ * l autre (0x276 de A vers B pour les deux, 0x32 entre dly2 et dly3 dans
+ * chaque copie), et les octets du motif sont identiques : les deux copies
+ * sont patchees (dly_sites.txt). Chaque ecriture fait 5 octets, tres en dessous
+ * de l ecart 0x32 entre dly2 et dly3 : pas de chevauchement, l ordre
+ * d application et de restauration n est pas significatif. */
+#define EXP_DLY1_RVA 0xA68264ull
+#define EXP_DLY2_RVA 0xA693C2ull
+#define EXP_DLY3_RVA 0xA693F4ull
+#define EXP_DLY2B_RVA 0xA6914Cull
+#define EXP_DLY3B_RVA 0xA6917Eull
 
 static const uint8_t EXP_DLY1_ORIG[8]  = { 0xF3, 0x0F, 0x5F, 0x83, 0xA0, 0x00, 0x00, 0x00 };
 static const uint8_t EXP_DLY1_PATCH[8] = { 0x0F, 0x57, 0xC0, 0x90, 0x90, 0x90, 0x90, 0x90 };
@@ -1054,7 +1101,7 @@ static int patch_site(uint64_t a, const uint8_t* orig, const uint8_t* pat, int l
 static int exp_patch(void) {
     uint64_t mod = 0;
     uint32_t sz = 0;
-    int a, b, c, d, e;
+    int a, b, c, d, e, f, g;
     if (g_patched) return 1;
     if (!rr_module("GameAssembly.dll", &mod, &sz) || !mod) { elog("module missing"); return 0; }
     elog("module=%llx size=%X", (unsigned long long)mod, sz);
@@ -1064,7 +1111,12 @@ static int exp_patch(void) {
     c = patch_site(mod + EXP_DLY1_RVA, EXP_DLY1_ORIG, EXP_DLY1_PATCH, 8, "dly1");
     d = patch_site(mod + EXP_DLY2_RVA, EXP_DLY2_ORIG, EXP_DLY2_PATCH, 5, "dly2");
     e = patch_site(mod + EXP_DLY3_RVA, EXP_DLY3_ORIG, EXP_DLY3_PATCH, 5, "dly3");
-    if (!a || !b || !c || !d || !e) { if (a || b || c || d || e) g_patched = 1; return 0; }
+    f = patch_site(mod + EXP_DLY2B_RVA, EXP_DLY2_ORIG, EXP_DLY2_PATCH, 5, "dly2b");
+    g = patch_site(mod + EXP_DLY3B_RVA, EXP_DLY3_ORIG, EXP_DLY3_PATCH, 5, "dly3b");
+    if (!a || !b || !c || !d || !e || !f || !g) {
+        if (a || b || c || d || e || f || g) g_patched = 1;
+        return 0;
+    }
     g_patched = 1;
     return 1;
 }
@@ -1079,6 +1131,8 @@ static void exp_unpatch(void) {
     if (rr_write(mod + EXP_DLY1_RVA, EXP_DLY1_ORIG, 8)) elog("unpatched dly1"); else elog("unpatch dly1 fail");
     if (rr_write(mod + EXP_DLY2_RVA, EXP_DLY2_ORIG, 5)) elog("unpatched dly2"); else elog("unpatch dly2 fail");
     if (rr_write(mod + EXP_DLY3_RVA, EXP_DLY3_ORIG, 5)) elog("unpatched dly3"); else elog("unpatch dly3 fail");
+    if (rr_write(mod + EXP_DLY2B_RVA, EXP_DLY2_ORIG, 5)) elog("unpatched dly2b"); else elog("unpatch dly2b fail");
+    if (rr_write(mod + EXP_DLY3B_RVA, EXP_DLY3_ORIG, 5)) elog("unpatched dly3b"); else elog("unpatch dly3b fail");
     g_patched = 0;
 }
 
@@ -1155,20 +1209,68 @@ static int chain_ptr(uint64_t base, const uint8_t* p, unsigned len) {
 extern uint64_t rr_game_views_updater(void);
 extern void game_scene_debug(uint64_t*, uint64_t*, int*);
 
+static int write_f(uint64_t addr, float v) {
+    float chk;
+    if (!rr_write(addr, &v, 4)) return 0;
+    if (!rr_read(addr, &chk, 4) || chk != v) return 0;
+    return 1;
+}
+
+/* Finitude avant ecriture : une valeur NaN ou infinie signale une cible qui
+ * n est pas un float, on n ecrase pas. */
+static int finite_ok(float v) { return v == v && v > -1e30f && v < 1e30f; }
+
+/* Ecrit une valeur seulement si elle differe encore : lecture d abord, saut si
+ * deja dans la cible, garde de finitude, ecriture relue. */
+static int set_f(uint64_t addr, float v, float tol) {
+    float cur;
+    if (!rr_read(addr, &cur, 4)) return 0;
+    if (!finite_ok(cur)) return 0;
+    if (cur <= v + tol && cur >= v - tol) return 0;
+    return write_f(addr, v);
+}
+
+/* Ecrit EXP_FLOOR sur les durees des descriptions, jamais 0.0f : une duree nulle
+ * termine le slot sur la meme frame et la cellule suivante demande une RarityItem
+ * au dictionnaire encore incomplet. 0x40 = ShineSettings.Duration (0x18 + 0x28),
+ * 0x68 = IconRevealSettings.Duration (0x50 + 0x18), deux structs (dump 461561,
+ * 461459) : sommes absolues. Mode : hold ne touche que le hold, hold_shine
+ * ajoute 0x40, all ajoute 0x68 et journalise les valeurs courantes. */
+static void zero_desc(uint64_t desc) {
+    float s = 0.0f, i = 0.0f;
+    if (!rr_read(desc + EXP_DESC_SHINE, &s, 4) || !finite_ok(s) || s <= 0.0f) s = 0.0f;
+    if (!rr_read(desc + EXP_DESC_ICON, &i, 4) || !finite_ok(i) || i <= 0.0f) i = 0.0f;
+    if (g_mode != RR_EXP_HOLD && s > 0.0f)
+        if (set_f(desc + EXP_DESC_SHINE, EXP_DUR, 0.0001f)) g_writes++, g_w40++;
+    if (g_mode == RR_EXP_ALL && i > 0.0f)
+        if (set_f(desc + EXP_DESC_ICON, EXP_DUR, 0.0001f)) g_writes++, g_w68++;
+    if ((g_mode != RR_EXP_HOLD && !s) || (g_mode == RR_EXP_ALL && !i))
+        elog("CUR %llx shine=%f icon=%f src=orig", (unsigned long long)desc, (double)s, (double)i);
+}
+
 static int chain_collect(uint64_t updater) {
-    uint64_t content, desc;
-    float v;
+    static const uint32_t via[2] = { 0x70, 0x68 };  /* _battleModel, _battleScreenContent */
+    uint64_t content = 0, hold = 0;
+    int i;
     g_ninst = 0;
-    content = rr_u64(updater + 0x68);
-    if (!p_qw(content)) return 0;
-    desc = rr_u64(content + 0x540);
-    if (!p_qw(desc)) return 0;
-    if (!rr_read(desc + EXP_OFF, &v, 4)) return 0;
-    if (!(v >= 0.0f && v < 60.0f)) return 0;
-    g_inst[0] = desc;
-    g_orig[0] = v;
+    g_hold = 0;
+    g_last_hold = 0;
+    /* updater+0x70 (BattleEntitiesUpdater._battleModel, dump 239056) puis
+     * +0x540, repli updater+0x68 (_battleScreenContent, dump 239055) puis
+     * +0x540 (RevealViewDescriptions, dump 241255). Le second est retenu si le
+     * premier ne porte pas un InventoryRevealViewDescriptions. */
+    for (i = 0; i < 2 && !hold; i++) {
+        content = rr_u64(updater + via[i]);
+        if (!p_qw(content)) continue;
+        hold = rr_u64(content + 0x540);
+        if (!p_qw(hold)) { hold = 0; continue; }
+        if (!name_ok(rr_u64(hold))) { elog("via +0x%X pas une description", via[i]); hold = 0; }
+    }
+    if (!hold) return 0;
+    g_hold = hold;
+    g_inst[0] = hold;
     g_ninst = 1;
-    elog("INST %llx val=%f", (unsigned long long)desc, (double)v);
+    elog("HOLD %llx time=%f", (unsigned long long)hold, 0.0);
     return 1;
 }
 
@@ -1183,32 +1285,103 @@ static int resolve_chain(void) {
 }
 
 static int resolve(void) {
+#if EXP_USE_CODE_PATCH
     if (!exp_patch()) return 0;
+#endif
     if (resolve_chain()) return 1;
-    return resolve_instances_walk();
+    if (!resolve_instances_walk()) return 0;
+    if (g_ninst) g_hold = g_inst[0];
+    return g_hold != 0;
 }
 
+// Correction apres revue : le dictionnaire n a pas de compte lisible sur les
+// builds recentes. Entree unique : _dictionary +0x20 -> +0x18 -> +0x20, compte
+// +0x20, longueur du tableau +0x18.
+#if 0
+static int dict_ready(uint64_t hold_obj, uint64_t* entries, int32_t* count, int64_t* len) {
+    uint64_t map = rr_u64(hold_obj + EXP_HOLD_DICT);
+    *entries = p_qw(map) ? rr_u64(map + U_DICT_ENTRIES) : 0;
+    if (!p_qw(*entries)) return 0;
+    if (!rr_read(map + U_DICT_COUNT, count, 4)) return 0;
+    if (!rr_read(*entries + U_ARR_LEN, len, 8)) return 0;
+    return *count > 0 && *len > 0;
+}
+#endif
+
 static int hold(void) {
-    static const float z = 0.0001f;
-    int i;
-    for (i = 0; i < g_ninst; i++) {
-        float chk;
-        uint64_t a = g_inst[i] + EXP_OFF;
-        if (!rr_read(a, &chk, 4)) { g_ready = 0; return 0; }
-        if (chk == z) continue;
-        if (!rr_write(a, &z, 4) || !rr_read(a, &chk, 4) || chk != z) { g_ready = 0; return 0; }
-        elog("zeroed %llx", (unsigned long long)g_inst[i]);
+    uint64_t hold_obj = g_hold, entries, list, items;
+    int32_t count = 0, size = 0;
+    int64_t len = 0;
+    int i, used = 0;
+    int dump_ok, list_ok;
+
+    g_writes = 0;
+    g_touched = 0;
+    g_w58 = g_w40 = g_w68 = 0;
+    if (!p_qw(hold_obj)) return 0;
+
+    /* Une seule ecriture par conteneur : sans changement de hold, on sort. */
+    if (hold_obj == g_last_hold) return 1;
+    g_last_hold = hold_obj;
+    { elog("NEW hold=%llx dur=%.4f mode=%s", (unsigned long long)hold_obj,
+           (double)EXP_DUR, mode_name(g_mode));
+      /* TimeToOneCellBorder, ecrit une fois par conteneur. */
+      if (set_f(hold_obj + EXP_HOLD_TIME, EXP_DUR, 0.0001f)) g_writes++, g_w58++; }
+
+    /* Forme dictionnaire gardee sous #if 0 : si elle revient, decommenter le
+     * bloc et retirer le #if 0 de dict_ready. */
+    dump_ok = 0;
+#if 0
+    dump_ok = dict_ready(hold_obj, &entries, &count, &len);
+    if (dump_ok) {
+        if (count > EXP_MAX_ENTRIES) count = EXP_MAX_ENTRIES;
+        if ((int64_t)count > len) count = (int32_t)len;
+        for (i = 0; i < count; i++) {
+            uint64_t desc = rr_u64(entries + 0x20 + (uint64_t)i * 0x18 + EXP_ENTRY_DESC);
+            if (!p_qw(desc)) continue;
+            ++g_touched;
+            zero_desc(desc);
+        }
+        if (g_touched) used = 1;      /* 0 = aucun, 1 = dict, 2 = list */
     }
-    return 1;
+#endif
+
+    /* Repli liste : items a +0x10, taille a +0x18, Description a +0x10.
+     * Aussi retenu quand le dictionnaire rend zero element. */
+    if (!g_touched) {
+        list = rr_u64(hold_obj + EXP_HOLD_LIST);
+        list_ok = p_qw(list);
+        items = list_ok ? rr_u64(list + 0x10) : 0;
+        list_ok = list_ok && p_qw(items) && rr_read(list + 0x18, &size, 4) && size > 0;
+        if (list_ok) {
+            if (size > EXP_MAX_ENTRIES) size = EXP_MAX_ENTRIES;
+            for (i = 0; i < size; i++) {
+                uint64_t desc = rr_u64(items + 0x20 + (uint64_t)i * 0x18 + EXP_ENTRY_DESC);
+                if (!p_qw(desc)) continue;
+                ++g_touched;
+                zero_desc(desc);
+            }
+            if (g_touched) used = 2;
+        }
+    }
+    elog("WRITE via=%s hold=%llx dict=%d list=%d touched=%d w58=%d w40=%d w68=%d writes=%d",
+         used == 1 ? "dict" : used == 2 ? "list" : "aucun",
+         (unsigned long long)hold_obj, dump_ok ? 1 : 0, list_ok ? 1 : 0,
+         g_touched, g_w58, g_w40, g_w68, g_writes);
+    return g_writes > 0;
 }
 
 static void restore(void) {
+#if EXP_USE_CODE_PATCH
     int i;
     for (i = 0; i < g_ninst; i++) {
         if (rr_write(g_inst[i] + EXP_OFF, &g_orig[i], 4))
             elog("restored %llx", (unsigned long long)g_inst[i]);
     }
+#endif
     g_ninst = 0;
+    g_hold = 0;
+    g_last_hold = 0;
 }
 
 static DWORD WINAPI exp_thread(void* p) {
@@ -1246,19 +1419,29 @@ static DWORD WINAPI exp_thread(void* p) {
         }
         hold();
         held = 1;
-        Sleep(500);
+        /* 8 ms tant qu un hold vivant est connu, 500 ms au repos. */
+        Sleep(p_qw(g_hold) ? 8 : 500);
     }
 }
 
 void exp_tick(void) {
     {
-        static int once = 0, tick = 0;
+        static int once = 0, tick = 0, last_mode = -1;
         LONG w = br_get()->exp_fast_scan ? 1 : 0;
-        if (!once) { once = 1; g_arm = GetTickCount() + 45000; elog("tick alive"); }
+        if (!once) { once = 1; g_arm = GetTickCount() + 45000; elog("tick alive mode=%s", mode_name(g_mode)); }
+        if (br_get()->exp_mode != last_mode) { last_mode = br_get()->exp_mode; exp_set_mode_from_config(last_mode); }
         if (w != g_enabled) { elog("enabled=%ld", w); if (w) g_arm = GetTickCount() + 2000; }
         if ((++tick % 600) == 0) elog("still alive w=%ld", w);
         g_enabled = w;
     }
     if (!g_started && InterlockedExchange(&g_started, 1) == 0)
         CreateThread(NULL, 0, exp_thread, NULL, 0, NULL);
+}
+
+void exp_set_mode_from_config(int m) {
+    if (m < RR_EXP_HOLD || m > RR_EXP_ALL) m = RR_EXP_HOLD;
+    if (m == g_mode) return;
+    g_mode = m;
+    g_last_hold = 0;   /* nouveau mode : le conteneur courant sera reecrit */
+    elog("MODE %s", mode_name(m));
 }
