@@ -829,3 +829,45 @@ v-test6-dirty (arbre de travail modifie pendant le build), prefixe conforme.
 | RobRunAIO.exe | BA7385AC0CE0C04BF7120B55E193DA79C993E094840B760E6CD7EE418CD2014E |
 | RobRunPort.exe | 679A09B2BE2CE020BA65D3612269EBA75AFEDFBDEA20748EAC78FC917B7BF8D9 |
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+
+## Passe 12 - P1 a P5
+
+### P1. Carte de la classe Description et sort de 0x58
+
+`InventoryRevealViewDescriptions.RevealViewDescription` (classe, dump 307348), champs complets :
+
+| offset | nom | type | ligne |
+|---|---|---|---|
+| 0x10 | Sound | Event | 307353 |
+| 0x18 | ShineSettings | RevealShineFxSettings (struct) | 307356 |
+| 0x50 | IconRevealSettings | IconRevealFxSettings (struct) | 307359 |
+
+`TimeToOneCellBorder` n est pas un champ de la Description : il est porte par l objet
+InventoryRevealViewDescriptions lui-meme (0x58, dump 307445), comme `_list` 0x18 (307422) et
+`_dictionary` 0x20 (307423). L ecriture desc+0x58 vise donc bien le mauvais objet.
+
+Autre motif pour la retirer : 0x58 = 0x50 + 8 tombe sur IconRevealFxSettings.GlowColor (dump 461463),
+de type `PaletteColor`, et PaletteColor est une classe (dump 2056080), pas un struct : 4 octets sur
+le pointeur n en couvrent que la moitie basse. Un 4 octets le corrompt donc bel et bien.
+
+Decision : l ecriture desc+0x58 est supprimee, hold+0x58 reste. C est le deuxieme terme de
+l alternative demandee.
+
+### P2. Types des settings
+
+`RevealShineFxSettings` : **struct** (dump 461561). `IconRevealFxSettings` : **struct** (461459).
+Les deux sont donc stockes en ligne dans la Description, les sommes restent absolues :
+0x18 + 0x28 = **0x40** (Duration du bloc shine, 461575) et 0x50 + 0x18 = **0x68** (Duration du bloc
+icone, 461469). Nouvelle carte de Description, sans champs au-dela de 0x50 hors ces blocs : rien a
+recalculer, 0x40 et 0x68 sont confirmes.
+
+### P4. Ecriture conditionnelle
+
+`set_f` lit d abord, saute si la valeur est deja dans la cible (tolerance 0.001 pour 0x40 et 0x68,
+0.00001 pour hold+0x58), refuse une valeur non finie, puis ecrit et relit. Une passe sans changement
+rend `writes=0`.
+
+### P5. Compteurs
+
+`g_w58`, `g_w40`, `g_w68` separes, remis a zero a chaque passe, journalises :
+`PASS hold=... touched=... w58=... w40=... w68=... writes=...`. w58 ne compte plus que hold+0x58 depuis v-test7.

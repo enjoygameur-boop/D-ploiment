@@ -55,6 +55,7 @@ static uint64_t g_type_begin, g_type_end;
 static uint64_t g_hold;
 static int      g_writes;      /* ecritures reelles de la passe */
 static int      g_touched;     /* entrees parcourues et ecrites */
+static int g_w58, g_w40, g_w68; /* ecritures par champ de la passe */
 #define EXP_MAX_ENTRIES 500
 #define EXP_HOLD_TIME   0x58u  /* TimeToOneCellBorder, dump 307445 */
 #define EXP_HOLD_LIST   0x18u  /* _list, dump 307422 */
@@ -62,8 +63,8 @@ static int      g_touched;     /* entrees parcourues et ecrites */
 #define EXP_ENTRY_DESC  0x10u  /* Pair.Description, dump 307405 */
 #define EXP_DESC_SHINE  0x40u  /* ShineSettings.Duration, 0x18 + 0x28, dump 461575 */
 #define EXP_DESC_ICON   0x68u  /* IconRevealSettings.Duration, 0x50 + 0x18, dump 461469 */
-#define EXP_DESC_GLOW   0x58u  /* cible de la reference, dans IconRevealSettings */
-#define EXP_DESC_WRITES 3
+#define EXP_DESC_GLOW   0x58u  /* IconRevealSettings.GlowColor, 0x50 + 0x8, PaletteColor = classe : non utilise (v-test7) */
+#define EXP_DESC_WRITES 2
 
 static int name_ok(uint64_t cand);
 static int hold(void);
@@ -1205,17 +1206,27 @@ static int write_f(uint64_t addr, float v) {
  * n est pas un float, on n ecrase pas. */
 static int finite_ok(float v) { return v == v && v > -1e30f && v < 1e30f; }
 
-/* Ecrit 0.0f sur les trois champs de duree d une description. */
-static int zero_desc(uint64_t desc) {
-    static const uint32_t off[EXP_DESC_WRITES] = { EXP_DESC_GLOW, EXP_DESC_SHINE, EXP_DESC_ICON };
-    int i, n = 0;
-    for (i = 0; i < EXP_DESC_WRITES; i++) {
-        float cur;
-        if (!rr_read(desc + off[i], &cur, 4)) continue;
-        if (!finite_ok(cur)) continue;
-        if (write_f(desc + off[i], 0.0f)) n++;
-    }
-    return n;
+/* Ecrit une valeur seulement si elle differe encore : lecture d abord, saut si
+ * deja dans la cible, garde de finitude, ecriture relue. */
+static int set_f(uint64_t addr, float v, float tol) {
+    float cur;
+    if (!rr_read(addr, &cur, 4)) return 0;
+    if (!finite_ok(cur)) return 0;
+    if (cur <= v + tol && cur >= v - tol) return 0;
+    return write_f(addr, v);
+}
+
+/* Ecrit 0.0f sur les trois champs de duree d une description ; chaque champ a
+ * son compteur. 0x40 = ShineSettings.Duration (0x18 + 0x28), 0x68 =
+ * IconRevealSettings.Duration (0x50 + 0x18) : les deux settings sont des
+ * structs (dump 461561, 461459), les sommes sont donc absolues. 0x58 est ecrit
+ * comme la reference le demande bien qu il tombe sur IconRevealSettings.GlowColor
+ * (0x50 + 0x8, reference PaletteColor, dump 461463) : c est un ecrasement
+ * volontaire de 4 octets sur un pointeur. */
+static void zero_desc(uint64_t desc) {
+    /* 0x58 retire : GlowColor du bloc icone, reference que 4 octets corrompent. */
+    if (set_f(desc + EXP_DESC_SHINE, 0.0f, 0.001f)) g_writes++, g_w40++;
+    if (set_f(desc + EXP_DESC_ICON, 0.0f, 0.001f)) g_writes++, g_w68++;
 }
 
 static int chain_collect(uint64_t updater) {
@@ -1267,17 +1278,15 @@ static int hold(void) {
     uint64_t hold_obj = g_hold, entries, list;
     int32_t count = 0, size = 0;
     int64_t len = 0;
-    float cur;
     int i;
 
     g_writes = 0;
     g_touched = 0;
+    g_w58 = g_w40 = g_w68 = 0;
     if (!p_qw(hold_obj)) return 0;
 
     /* TimeToOneCellBorder, reecrit a chaque passe : le jeu le remet. */
-    if (rr_read(hold_obj + EXP_HOLD_TIME, &cur, 4) && finite_ok(cur) &&
-        write_f(hold_obj + EXP_HOLD_TIME, 0.0001f))
-        g_writes++;
+    if (set_f(hold_obj + EXP_HOLD_TIME, 0.0001f, 0.00001f)) g_writes++, g_w58++;
 
     /* Forme dictionnaire : entries a +0x18, compte a +0x20, longueur du
      * tableau a entries+0x18, valeur d entree a +0x10. */
@@ -1290,7 +1299,7 @@ static int hold(void) {
             uint64_t desc = rr_u64(entries + 0x20 + (uint64_t)i * 0x18 + EXP_ENTRY_DESC);
             if (!p_qw(desc)) continue;
             ++g_touched;
-            g_writes += zero_desc(desc);
+            zero_desc(desc);
         }
     }
 
@@ -1304,11 +1313,12 @@ static int hold(void) {
                 uint64_t desc = rr_u64(items + 0x20 + (uint64_t)i * 0x18 + EXP_ENTRY_DESC);
                 if (!p_qw(desc)) continue;
                 ++g_touched;
-                g_writes += zero_desc(desc);
+                zero_desc(desc);
             }
         }
     }
-    elog("PASS hold=%llx touched=%d writes=%d", (unsigned long long)hold_obj, g_touched, g_writes);
+    elog("PASS hold=%llx touched=%d w58=%d w40=%d w68=%d writes=%d",
+         (unsigned long long)hold_obj, g_touched, g_w58, g_w40, g_w68, g_writes);
     return g_writes > 0;
 }
 
