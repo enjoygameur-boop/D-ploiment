@@ -58,7 +58,8 @@ static int      g_writes;      /* ecritures reelles de la passe */
 static int      g_touched;     /* entrees parcourues et ecrites */
 static int g_w58, g_w40, g_w68; /* ecritures par champ de la passe */
 
-/* Bornes de la duree calculee : plus de valeurs par defaut figees. */
+/* Bornes de la duree calculee, diviseur de l original. */
+#define EXP_DIV 12.0f
 #define EXP_MIN 0.02f
 #define EXP_MAX 0.25f
 /* Perimetre du pas de boucle pendant qu un conteneur est ouvert. */
@@ -94,8 +95,9 @@ static void period_sample(DWORD now) {
     }
 }
 
-/* Frame : raffinement facultatif. Le slot vivant ne nous est pas accessible
- * (N4), donc la source reste `orig`. */
+/* Retire de l appel en v-test14 : le hold n est pas un slot vivant, la mesure
+ * portait sur un champ de description. Gardee sous #if 0 pour la suite. */
+#if 0
 static void frame_sample(uint64_t slot) {
     float end = 0.0f;
     int ok = p_qw(slot) && rr_read(slot + 0x98, &end, 4) && finite_ok(end) && end >= 0.0f;
@@ -107,6 +109,7 @@ static void frame_sample(uint64_t slot) {
     g_last_scan_end = end;
     g_last_scan_valid = ok;
 }
+#endif
 
 /* duree = max(original / 3, 4 x periode), bornee [EXP_MIN, EXP_MAX] ; la frame
  * n est qu un raffinement (2 x frame si superieur). EXP_MAX si l original est
@@ -116,7 +119,7 @@ static float exp_duration(float orig) {
     float f;
     if (!finite_ok(orig) || orig <= 0.0f) return EXP_MAX;
     if (orig < EXP_MIN) return EXP_MIN;
-    f = orig / 3.0f;
+    f = orig / EXP_DIV;
     if (4.0f * period > f) f = 4.0f * period;
     if (g_frame > 0.0f && g_last_pass_used == 1 && 2.0f * g_frame > f) {
         f = 2.0f * g_frame;
@@ -1385,14 +1388,13 @@ static int hold(void) {
     /* Une seule ecriture par conteneur : sans changement de hold, on sort. */
     if (hold_obj == g_last_hold) return 1;
     g_last_hold = hold_obj;
-    frame_sample(hold_obj);
     { float o = 0.0f, t;
       /* duree d origine lue avant toute ecriture ; illisible ou non finie : EXP_MAX */
       if (!rr_read(hold_obj + EXP_HOLD_TIME, &o, 4) || !finite_ok(o) || o <= 0.0f) o = 0.0f;
       t = exp_duration(o);
-      elog("NEW hold=%llx period8=%lums frame=%.4fs orig=%f src=%s dur=%.4f mode=%s",
-           (unsigned long long)hold_obj, (unsigned long)g_period8, (double)g_frame, (double)o,
-           g_last_pass_used == 1 ? "frame" : "orig", (double)t, mode_name(g_mode));
+      elog("NEW hold=%llx period8=%lums frame=na orig=%f dur=%.4f mode=%s div=%.0f",
+           (unsigned long long)hold_obj, (unsigned long)g_period8, (double)o,
+           (double)t, mode_name(g_mode), (double)EXP_DIV);
       /* TimeToOneCellBorder, ecrit une fois par conteneur. */
       if (set_f(hold_obj + EXP_HOLD_TIME, t, 0.0001f)) g_writes++, g_w58++; }
 

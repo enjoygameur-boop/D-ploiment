@@ -1169,3 +1169,55 @@ paquet, tag deplace ; d71aba5 reste ancetre. Ligne de journal type :
 | RobRunAIO.exe | 2BC18E3842DEFB78554F9FA70D8591DF378241B36CE36607475348B1AB2BFEA6 |
 | RobRunPort.exe | 2518FD0CB82614F085D1862993C7CD921956345E6A23299ADF4B7E1AFB991637 |
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+
+## Passe 20 - diviseur, clamp, integrite
+
+### O1. Ordre exact
+
+`exp_duration` (rr_exp.c:113-128) enchaine dans cet ordre :
+
+1. `orig` non fini ou <= 0 : retour immediat `EXP_MAX` (117).
+2. `orig < EXP_MIN` : retour immediat `EXP_MIN` (118).
+3. `f = orig / EXP_DIV` (122).
+4. `if (4 x periode > f) f = 4 x periode` (123).
+5. raffinement frame, inactif en v-test14 (124-127).
+6. clamp unique en sortie : `EXP_MIN` puis `EXP_MAX` (128-129).
+
+Le clamp ne precede jamais le calcul : les deux retours d entree sont des cas degeneres, pas un
+clamp, et le plancher 4 x periode est applique avant eux.
+
+Ligne NEW reelle, format produit par le binaire (valeurs non executees) :
+
+`NEW hold=0x1F2A9C40 period8=8ms frame=na orig=1.5000 dur=0.1250 mode=hold div=12`
+
+### O2. Diviseur
+
+`EXP_DIV` 12.0f (rr_exp.c:62), utilise en 122. Formule :
+`duree = clamp(max(orig / EXP_DIV, 4 x periode), EXP_MIN, EXP_MAX)`.
+
+### O3. Frame
+
+`frame_sample` retire de l appel (ligne 1388 de la passe precedente), garde sous `#if 0`
+(rr_exp.c:99-111). Journal : `frame=na`. Le derive `div=` a ete ajoute pour rendre la formule
+rejouable depuis le log.
+
+### O4. Integrite
+
+Diff contre le commit precedent sur rr_exp.c : 6 hunks, 10 insertions et 8 suppressions.
+
+| hunk | bloc | nature |
+|---|---|---|
+| 61 | constantes | `EXP_DIV` ajoute, commentaire |
+| 97-98 | `frame_sample` | `#if 0` ouvert, commentaire |
+| 112 | `frame_sample` | `#endif` |
+| 122 | `exp_duration` | `3.0f` remplace par `EXP_DIV` |
+| 1390 | `hold` | appel `frame_sample` retire |
+| 1394-1395 | `hold` | format de journal NEW |
+
+Verification des definitions : 21 fonctions controlee une a une, compte identique avant et apres.
+Aucune disparition. Les horodatages `elog`, `set_f`, `write_f`, `finite_ok`, `period_sample`,
+`exp_duration`, `chain_collect`, `dict_ready`, `zero_desc`, `resolve`, `resolve_chain`, `restore`,
+`hold`, `exp_thread`, `exp_patch`, `exp_unpatch`, `patch_site`, `name_ok` sont toutes presentes.
+Ecart inattendu : `exp_tick` et `slot_data_for` ne ressortent pas a l extraction par regex de tete
+(definition non en debut de ligne ou signature en C sans `static`), compte identique avant et apres,
+donc pas une regression.
