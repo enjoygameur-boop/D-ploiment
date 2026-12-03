@@ -912,3 +912,17 @@ construction est `%DESC%` puis `%TAG%`, soit le tag en tete. Premiere ligne atte
 
 Le Fast scan passe en derniere position, avec un seul conteneur au premier essai et la mention que
 le crash est le symptome attendu en cas d echec.
+
+### Paquet v-test8
+
+`distrib/v-test8/` : cinq fichiers, manifeste complet verifie. Tag provisoire sur 6e52f7c, builds,
+paquet, tag deplace sur ce commit ; 6e52f7c reste ancetre. Premiere ligne attendue :
+`RobRunESP selftest version v-test8-dirty tag v-test8 sha 6e52f7c build ...`.
+
+| fichier | SHA-256 |
+|---|---|
+| _wl.txt | 3018D057C11E5311758E8CA0A2CA30F45492E4C18784DCA6A563FBF8185562B1 |
+| CHANGELOG.md | 3C9648D96B3B291D509BC7858799413D7C8EE47FB96E29246B6E79FC800556AD |
+| RobRunAIO.exe | 609561771DCCFF60D183A14E36EF9528B35532B685E590B22351CEAA9313C6BF |
+| RobRunPort.exe | B294F09AADA5BE6512481341A682F07A04B831404CD328722658F64A7A8265BC |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
