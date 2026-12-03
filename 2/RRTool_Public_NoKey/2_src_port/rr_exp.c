@@ -21,6 +21,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include "rr_mem.h"
+#include "rr_unity.h"
 #include "menu_bridge.h"
 #include "rr_exp.h"
 
@@ -1274,11 +1275,24 @@ static int resolve(void) {
     return g_hold != 0;
 }
 
+// Correction apres revue : le dictionnaire n a pas de compte lisible sur les
+// builds recentes. Entree unique : _dictionary +0x20 -> +0x18 -> +0x20, compte
+// +0x20, longueur du tableau +0x18.
+static int dict_ready(uint64_t hold_obj, uint64_t* entries, int32_t* count, int64_t* len) {
+    uint64_t map = rr_u64(hold_obj + EXP_HOLD_DICT);
+    *entries = p_qw(map) ? rr_u64(map + U_DICT_ENTRIES) : 0;
+    if (!p_qw(*entries)) return 0;
+    if (!rr_read(map + U_DICT_COUNT, count, 4)) return 0;
+    if (!rr_read(*entries + U_ARR_LEN, len, 8)) return 0;
+    return *count > 0 && *len > 0;
+}
+
 static int hold(void) {
-    uint64_t hold_obj = g_hold, entries, list;
+    uint64_t hold_obj = g_hold, entries, list, items;
     int32_t count = 0, size = 0;
     int64_t len = 0;
-    int i;
+    int i, used = 0;
+    int dump_ok, list_ok;
 
     g_writes = 0;
     g_touched = 0;
@@ -1290,9 +1304,8 @@ static int hold(void) {
 
     /* Forme dictionnaire : entries a +0x18, compte a +0x20, longueur du
      * tableau a entries+0x18, valeur d entree a +0x10. */
-    entries = rr_u64(hold_obj + EXP_HOLD_DICT);
-    if (p_qw(entries) && rr_read(hold_obj + EXP_HOLD_DICT + 8, &count, 4) &&
-        rr_read(entries + 0x18, &len, 8) && count > 0 && len > 0) {
+    dump_ok = dict_ready(hold_obj, &entries, &count, &len);
+    if (dump_ok) {
         if (count > EXP_MAX_ENTRIES) count = EXP_MAX_ENTRIES;
         if ((int64_t)count > len) count = (int32_t)len;
         for (i = 0; i < count; i++) {
@@ -1301,13 +1314,17 @@ static int hold(void) {
             ++g_touched;
             zero_desc(desc);
         }
+        if (g_touched) used = 1;      /* 0 = aucun, 1 = dict, 2 = list */
     }
 
-    /* Repli liste : items a +0x10, taille a +0x18, Description a +0x10. */
-    list = rr_u64(hold_obj + EXP_HOLD_LIST);
-    if (!g_touched && p_qw(list)) {
-        uint64_t items = rr_u64(list + 0x10);
-        if (p_qw(items) && rr_read(list + 0x18, &size, 4) && size > 0) {
+    /* Repli liste : items a +0x10, taille a +0x18, Description a +0x10.
+     * Aussi retenu quand le dictionnaire rend zero element. */
+    if (!g_touched) {
+        list = rr_u64(hold_obj + EXP_HOLD_LIST);
+        list_ok = p_qw(list);
+        items = list_ok ? rr_u64(list + 0x10) : 0;
+        list_ok = list_ok && p_qw(items) && rr_read(list + 0x18, &size, 4) && size > 0;
+        if (list_ok) {
             if (size > EXP_MAX_ENTRIES) size = EXP_MAX_ENTRIES;
             for (i = 0; i < size; i++) {
                 uint64_t desc = rr_u64(items + 0x20 + (uint64_t)i * 0x18 + EXP_ENTRY_DESC);
@@ -1315,10 +1332,13 @@ static int hold(void) {
                 ++g_touched;
                 zero_desc(desc);
             }
+            if (g_touched) used = 2;
         }
     }
-    elog("PASS hold=%llx touched=%d w58=%d w40=%d w68=%d writes=%d",
-         (unsigned long long)hold_obj, g_touched, g_w58, g_w40, g_w68, g_writes);
+    elog("PASS via=%s hold=%llx dict=%d list=%d touched=%d w58=%d w40=%d w68=%d writes=%d",
+         used == 1 ? "dict" : used == 2 ? "list" : "aucun",
+         (unsigned long long)hold_obj, dump_ok ? 1 : 0, list_ok ? 1 : 0,
+         g_touched, g_w58, g_w40, g_w68, g_writes);
     return g_writes > 0;
 }
 
@@ -1385,3 +1405,4 @@ void exp_tick(void) {
     if (!g_started && InterlockedExchange(&g_started, 1) == 0)
         CreateThread(NULL, 0, exp_thread, NULL, 0, NULL);
 }
+

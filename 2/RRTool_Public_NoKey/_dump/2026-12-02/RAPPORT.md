@@ -884,3 +884,31 @@ paquet en cours ; le tag est deplace sur le commit de paquet ensuite.
 | RobRunAIO.exe | 39A5B0018E2CDAA92447460BC75930013EDEAD38A1B7DC0CC089BB4851150306 |
 | RobRunPort.exe | 60E038C8B549BA1A7B244610731DB6ADD1BD9C353B0BE6C4B059152811903B1B |
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+
+## Passe 13 - P1 a P3
+
+### P1. Liste contre dictionnaire
+
+Choix : rr_exp.c:1307 (`dump_ok = dict_ready(...)`), bascule : rr_exp.c:1322 (`if (!g_touched)`).
+Le chemin est journalise par passe : `via=dict`, `via=list` ou `via=aucun` (rr_exp.c:1338), avec
+les deux indicateurs de lisibilite `dict=` et `list=` pour distinguer un pointeur mort d un
+conteneur vide. Une source qui rend zero element laisse la main a l autre avant toute sortie.
+
+Le dictionnaire est lu comme un `ReferenceMapData` : entree unique a +0x18 puis +0x20, compte a
++0x20, longueur du tableau a +0x18 (helper `dict_ready`, rr_exp.c:1280-1287). `rr_unity.h` est
+desormais inclus par rr_exp.c pour les constantes de conteneur.
+
+### P2. Version
+
+`version.h` est ecrit par `build_port.bat` a chaque build, avant que `_wl.txt` ne soit copie dans le
+paquet : la copie du paquet et la regeneration des hashes se font apres le build, donc aucun SHA
+perime n entre dans le paquet. Le suffixe `-dirty` est conserve : il signale un arbre modifie, et le
+controle de prefixe `strncmp(RR_VERSION, RR_TAG, strlen(RR_TAG))` reste conforme puisque la
+construction est `%DESC%` puis `%TAG%`, soit le tag en tete. Premiere ligne attendue :
+`RobRunESP selftest version v-test8-dirty tag v-test8 sha <sha7> build <date>` ; `v-test8` prefixe
+`v-test8-dirty`, le controle passe.
+
+### P3. CHANGELOG
+
+Le Fast scan passe en derniere position, avec un seul conteneur au premier essai et la mention que
+le crash est le symptome attendu en cas d echec.
