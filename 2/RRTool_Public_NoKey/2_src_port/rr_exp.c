@@ -58,11 +58,74 @@ static int      g_writes;      /* ecritures reelles de la passe */
 static int      g_touched;     /* entrees parcourues et ecrites */
 static int g_w58, g_w40, g_w68; /* ecritures par champ de la passe */
 
-/* Une seule ecriture par conteneur : tant que le hold ne change pas, rien n est
- * reecrit. Valeur de hold reglable par EXP_TIME, plancher EXP_FLOOR sous lequel
- * une duree nulle terminerait le slot sur la meme frame. Mode par exp_mode. */
-#define EXP_TIME 0.02f   /* 16.7 ms a 60 FPS : le plancher doit couvrir une frame */
-#define EXP_FLOOR 0.02f
+/* Bornes de la duree calculee : plus de valeurs par defaut figees. */
+#define EXP_MIN 0.02f
+#define EXP_MAX 0.25f
+/* Perimetre du pas de boucle pendant qu un conteneur est ouvert. */
+#define EXP_STEP_MS 8
+#define EXP_PASS_MS 500
+
+/* Periode de passe, moyenne glissante sur 8. */
+static DWORD g_last_pass;
+static DWORD g_period8;
+static DWORD g_period_ring[8];
+static int   g_period_n;
+/* Frame mesuree sur _scanEndTime, repli _scanDuration, puis periode seule. */
+static float g_last_scan_end;
+static int   g_last_scan_valid;
+static float g_frame;
+static int   g_frames;
+static int   g_last_pass_used;
+
+static void period_sample(DWORD now) {
+    DWORD d;
+    if (!g_last_pass) { g_last_pass = now; return; }
+    d = now - g_last_pass;
+    g_last_pass = now;
+    if (!d || d > 5000) return;
+    g_period_ring[g_period_n & 7] = d;
+    ++g_period_n;
+    if (g_period_n < 8) return;
+    {
+        DWORD sum = 0;
+        int i;
+        for (i = 0; i < 8; i++) sum += g_period_ring[i];
+        g_period8 = sum / 8;
+    }
+}
+
+/* Frame par _scanEndTime du slot, delta entre deux passes ; replie _scanDuration,
+ * puis la periode de passe. Ignore les valeurs non finies ou negatives. */
+static void frame_sample(uint64_t slot) {
+    float end = 0.0f;
+    int ok = p_qw(slot) && rr_read(slot + 0x98, &end, 4) && finite_ok(end) && end >= 0.0f;
+    if (ok && g_last_scan_valid) {
+        float d = end - g_last_scan_end;
+        if (finite_ok(d) && d > 0.0f) { g_frame = d; ++g_frames; g_last_pass_used = 1; }
+    }
+    g_last_scan_end = end;
+    g_last_scan_valid = ok;
+    if (g_last_pass_used) return;
+    if (p_qw(slot) && rr_read(slot + 0x84, &end, 4) && finite_ok(end) && end > 0.0f) {
+        g_frame = end; ++g_frames; g_last_pass_used = 2;
+    } else if (g_period8) {
+        g_frame = (float)g_period8 / 1000.0f; ++g_frames; g_last_pass_used = 3;
+    }
+}
+
+/* duree = borne(4 x periode, 3 x frame) dans [EXP_MIN, EXP_MAX] ; EXP_MAX avant
+ * la premiere mesure, jamais sous 4 x periode. */
+static float exp_duration(void) {
+    float period = g_period8 ? (float)g_period8 / 1000.0f : 0.0f;
+    float f;
+    if (!g_period8 || g_frames < 2) return EXP_MAX;
+    f = 4.0f * period;
+    if (g_frame > 0.0f && 3.0f * g_frame > f) f = 3.0f * g_frame;
+    if (f < 4.0f * period) f = 4.0f * period;
+    if (f < EXP_MIN) f = EXP_MIN;
+    if (f > EXP_MAX) f = EXP_MAX;
+    return f;
+}
 static int g_mode = RR_EXP_HOLD;
 static uint64_t g_last_hold;
 static const char* mode_name(int m) {
@@ -1244,9 +1307,9 @@ static void zero_desc(uint64_t desc) {
             elog("CUR %llx shine=%f icon=%f", (unsigned long long)desc, (double)s, (double)i);
     }
     if (g_mode != RR_EXP_HOLD)
-        if (set_f(desc + EXP_DESC_SHINE, EXP_FLOOR, 0.0001f)) g_writes++, g_w40++;
+        if (set_f(desc + EXP_DESC_SHINE, exp_duration(), 0.0001f)) g_writes++, g_w40++;
     if (g_mode == RR_EXP_ALL)
-        if (set_f(desc + EXP_DESC_ICON, EXP_FLOOR, 0.0001f)) g_writes++, g_w68++;
+        if (set_f(desc + EXP_DESC_ICON, exp_duration(), 0.0001f)) g_writes++, g_w68++;
 }
 
 static int chain_collect(uint64_t updater) {
@@ -1256,6 +1319,7 @@ static int chain_collect(uint64_t updater) {
     g_ninst = 0;
     g_hold = 0;
     g_last_hold = 0;
+    g_last_scan_valid = 0;
     /* updater+0x70 (BattleEntitiesUpdater._battleModel, dump 239056) puis
      * +0x540, repli updater+0x68 (_battleScreenContent, dump 239055) puis
      * +0x540 (RevealViewDescriptions, dump 241255). Le second est retenu si le
@@ -1322,9 +1386,12 @@ static int hold(void) {
     /* Une seule ecriture par conteneur : sans changement de hold, on sort. */
     if (hold_obj == g_last_hold) return 1;
     g_last_hold = hold_obj;
-    { float t = EXP_TIME > EXP_FLOOR ? EXP_TIME : EXP_FLOOR;
-      elog("NEW hold=%llx time=%.4f mode=%s", (unsigned long long)hold_obj, (double)t,
-           mode_name(g_mode));
+    frame_sample(hold_obj);
+    { float t = exp_duration();
+      elog("NEW hold=%llx period8=%lums frame=%.4fs src=%s dur=%.4f mode=%s",
+           (unsigned long long)hold_obj, (unsigned long)g_period8, (double)g_frame,
+           g_last_pass_used == 1 ? "endtime" : g_last_pass_used == 2 ? "duration" :
+           g_last_pass_used == 3 ? "period" : "amorce", (double)t, mode_name(g_mode));
       /* TimeToOneCellBorder, ecrit une fois par conteneur. */
       if (set_f(hold_obj + EXP_HOLD_TIME, t, 0.0001f)) g_writes++, g_w58++; }
 
@@ -1414,9 +1481,13 @@ static DWORD WINAPI exp_thread(void* p) {
             Sleep(50);
             continue;
         }
-        hold();
-        held = 1;
-        Sleep(500);
+        { DWORD t0 = GetTickCount();
+          hold();
+          period_sample(GetTickCount());
+          held = 1;
+          /* Conteneur ouvert : pas de 8 ms. */
+          { DWORD spent = GetTickCount() - t0;
+            Sleep(spent < EXP_STEP_MS ? EXP_STEP_MS - spent : 1); } }
     }
 }
 

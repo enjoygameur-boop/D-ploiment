@@ -1076,3 +1076,35 @@ paquet, tag deplace ; b6a73ea reste ancetre.
 | RobRunAIO.exe | 76AC42EFEA1BFD7228C16FEE06F27336394EED5C18F7313DA41EC7C4267AF223 |
 | RobRunPort.exe | FCDA70D498545FD01392235BE39F4097FE3728061F7EDC078E64D4BFDF5EF9A7 |
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+
+## Passe 18 - calibrage automatique
+
+### M1. Periode de passe
+
+`period_sample` mesure l ecart entre passes, anneau de 8, moyenne `g_period8`, mesures nulles ou
+superieures a 5 s rejetees (rr_exp.c:80-95). Tant qu un conteneur est ouvert, la boucle ne dort plus
+500 ms mais complete a 8 ms : `Sleep(spent < EXP_STEP_MS ? EXP_STEP_MS - spent : 1)` (rr_exp.c:1490).
+La periode est journalisee dans NEW.
+
+### M2. Frame du jeu
+
+`frame_sample` (rr_exp.c:99-114) lit `_scanEndTime` 0x98 (dump 307255) a deux passes consecutives,
+l ecart est la frame. Si la valeur ne bouge pas : repli sur `_scanDuration` 0x84 (dump 307252), puis
+sur la periode de passe. Valeurs non finies ou negatives ignorees. Source retenue journalisee
+(`endtime`, `duration`, `period`, `amorce`).
+
+### M3. Duree calculee
+
+`duree = max(4 x periode, 3 x frame)`, bornee dans [EXP_MIN 0.02, EXP_MAX 0.25] (rr_exp.c:118-128),
+meme valeur pour le hold et les descriptions (1390, 1310, 1312). `EXP_TIME` et `EXP_FLOOR` sont
+renommes EXP_MIN et EXP_MAX, ce sont des bornes.
+
+### M4. Amorçage
+
+`EXP_MAX` tant qu il manque une mesure ou moins de deux frames valides (rr_exp.c:121). Ensuite le
+calcule s applique et ne redescend jamais sous 4 x periode (124).
+
+### M5. Journal
+
+Une ligne par conteneur : `NEW hold=... period8=...ms frame=...s src=... dur=... mode=...`, assez
+pour refaire le calcul depuis le log.
