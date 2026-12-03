@@ -59,23 +59,17 @@ static int      g_touched;     /* entrees parcourues et ecrites */
 static int g_w58, g_w40, g_w68; /* ecritures par champ de la passe */
 
 /* Une seule ecriture par conteneur : tant que le hold ne change pas, rien n est
- * reecrit. La valeur de 0.58 est reglable par EXP_TIME.
- * Bissection D4 : un seul mode a la fois, mutuellement exclusifs. */
-#define EXP_TIME 0.005f
-#if defined(FS_HOLD_ONLY)
-#define FS_DO_TIME 1
-#define FS_DO_SHINE 0
-#define FS_DO_ICON 0
-#elif defined(FS_HOLD_SHINE)
-#define FS_DO_TIME 1
-#define FS_DO_SHINE 1
-#define FS_DO_ICON 0
-#else
-#define FS_DO_TIME 1
-#define FS_DO_SHINE 1
-#define FS_DO_ICON 1
-#endif
+ * reecrit. Valeur de hold reglable par EXP_TIME, plancher EXP_FLOOR sous lequel
+ * une duree nulle terminerait le slot sur la meme frame. Mode par exp_mode. */
+#define EXP_TIME 0.02f
+#define EXP_FLOOR 0.001f
+static int g_mode = RR_EXP_HOLD;
 static uint64_t g_last_hold;
+static const char* mode_name(int m) {
+    return m == RR_EXP_ALL ? "all" : m == RR_EXP_HOLD_SHINE ? "hold_shine" : "hold";
+}
+
+
 #define EXP_MAX_ENTRIES 500
 #define EXP_HOLD_TIME   0x58u  /* TimeToOneCellBorder, dump 307445 */
 #define EXP_HOLD_LIST   0x18u  /* _list, dump 307422 */
@@ -1236,20 +1230,23 @@ static int set_f(uint64_t addr, float v, float tol) {
     return write_f(addr, v);
 }
 
-/* Ecrit 0.0f sur les trois champs de duree d une description ; chaque champ a
- * son compteur. 0x40 = ShineSettings.Duration (0x18 + 0x28), 0x68 =
- * IconRevealSettings.Duration (0x50 + 0x18) : les deux settings sont des
- * structs (dump 461561, 461459), les sommes sont donc absolues. 0x58 est ecrit
- * comme la reference le demande bien qu il tombe sur IconRevealSettings.GlowColor
- * (0x50 + 0x8, reference PaletteColor, dump 461463) : c est un ecrasement
- * volontaire de 4 octets sur un pointeur. */
+/* Ecrit EXP_FLOOR sur les durees des descriptions, jamais 0.0f : une duree nulle
+ * termine le slot sur la meme frame et la cellule suivante demande une RarityItem
+ * au dictionnaire encore incomplet. 0x40 = ShineSettings.Duration (0x18 + 0x28),
+ * 0x68 = IconRevealSettings.Duration (0x50 + 0x18), deux structs (dump 461561,
+ * 461459) : sommes absolues. Mode : hold ne touche que le hold, hold_shine
+ * ajoute 0x40, all ajoute 0x68 et journalise les valeurs courantes. */
 static void zero_desc(uint64_t desc) {
-#if FS_DO_SHINE
-    if (set_f(desc + EXP_DESC_SHINE, 0.0f, 0.001f)) g_writes++, g_w40++;
-#endif
-#if FS_DO_ICON
-    if (set_f(desc + EXP_DESC_ICON, 0.0f, 0.001f)) g_writes++, g_w68++;
-#endif
+    float s = 0.0f, i = 0.0f;
+    if (g_mode == RR_EXP_ALL) {
+        /* valeurs courantes journalisees avant ecriture */
+        if (rr_read(desc + EXP_DESC_SHINE, &s, 4) && rr_read(desc + EXP_DESC_ICON, &i, 4))
+            elog("CUR %llx shine=%f icon=%f", (unsigned long long)desc, (double)s, (double)i);
+    }
+    if (g_mode != RR_EXP_HOLD)
+        if (set_f(desc + EXP_DESC_SHINE, EXP_FLOOR, 0.0001f)) g_writes++, g_w40++;
+    if (g_mode == RR_EXP_ALL)
+        if (set_f(desc + EXP_DESC_ICON, EXP_FLOOR, 0.0001f)) g_writes++, g_w68++;
 }
 
 static int chain_collect(uint64_t updater) {
@@ -1325,12 +1322,11 @@ static int hold(void) {
     /* Une seule ecriture par conteneur : sans changement de hold, on sort. */
     if (hold_obj == g_last_hold) return 1;
     g_last_hold = hold_obj;
-    elog("NEW hold=%llx time=%.4f mode=%s", (unsigned long long)hold_obj, (double)EXP_TIME,
-         FS_DO_SHINE ? (FS_DO_ICON ? "all" : "shine") : "hold");
-#if FS_DO_TIME
-    /* TimeToOneCellBorder, ecrit une fois par conteneur. */
-    if (set_f(hold_obj + EXP_HOLD_TIME, EXP_TIME, 0.0001f)) g_writes++, g_w58++;
-#endif
+    { float t = EXP_TIME > EXP_FLOOR ? EXP_TIME : EXP_FLOOR;
+      elog("NEW hold=%llx time=%.4f mode=%s", (unsigned long long)hold_obj, (double)t,
+           mode_name(g_mode));
+      /* TimeToOneCellBorder, ecrit une fois par conteneur. */
+      if (set_f(hold_obj + EXP_HOLD_TIME, t, 0.0001f)) g_writes++, g_w58++; }
 
     /* Forme dictionnaire : entries a +0x18, compte a +0x20, longueur du
      * tableau a entries+0x18, valeur d entree a +0x10. */
@@ -1426,9 +1422,10 @@ static DWORD WINAPI exp_thread(void* p) {
 
 void exp_tick(void) {
     {
-        static int once = 0, tick = 0;
+        static int once = 0, tick = 0, last_mode = -1;
         LONG w = br_get()->exp_fast_scan ? 1 : 0;
-        if (!once) { once = 1; g_arm = GetTickCount() + 45000; elog("tick alive"); }
+        if (!once) { once = 1; g_arm = GetTickCount() + 45000; elog("tick alive mode=%s", mode_name(g_mode)); }
+        if (br_get()->exp_mode != last_mode) { last_mode = br_get()->exp_mode; exp_set_mode_from_config(last_mode); }
         if (w != g_enabled) { elog("enabled=%ld", w); if (w) g_arm = GetTickCount() + 2000; }
         if ((++tick % 600) == 0) elog("still alive w=%ld", w);
         g_enabled = w;
@@ -1437,3 +1434,10 @@ void exp_tick(void) {
         CreateThread(NULL, 0, exp_thread, NULL, 0, NULL);
 }
 
+void exp_set_mode_from_config(int m) {
+    if (m < RR_EXP_HOLD || m > RR_EXP_ALL) m = RR_EXP_HOLD;
+    if (m == g_mode) return;
+    g_mode = m;
+    g_last_hold = 0;   /* nouveau mode : le conteneur courant sera reecrit */
+    elog("MODE %s", mode_name(m));
+}

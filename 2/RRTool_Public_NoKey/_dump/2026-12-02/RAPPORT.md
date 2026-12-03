@@ -995,3 +995,37 @@ tag deplace sur ce commit ; 09bbcad reste ancetre. Premiere ligne attendue :
 | RobRunAIO.exe | BDFE76CC78117F5C1331555AC4317EBF00E8C48E7AA2DE5289E4260E66FB85C1 |
 | RobRunPort.exe | 37653B5411211DF0BBC3BB37EDB33030E8166227758B564B6D8D1AC27CA02A7F |
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+
+## Passe 15 - rythme
+
+### P1. Mode a l execution
+
+Plus de drapeaux de compilation : cle `exp_mode` du CoreRR.cfg, valeurs textuelles `hold`,
+`hold_shine`, `all`, numerique acceptee en repli, defaut `hold` (menu_bridge.h:54). Parseur dedie
+`cfg_load_exp` (rr_esp.c:337-357) : le corps commun rejette les valeurs textuelles. Journal du mode
+retenu au demarrage : `tick alive mode=...` (rr_exp.c:1427) et `MODE ...` a chaque changement
+(rr_exp.c:1442). Un changement de mode force la reecriture du conteneur courant (rr_exp.c:75).
+
+### P2. Plancher
+
+Plus de 0.0f : `EXP_FLOOR` 0.001f (rr_exp.c:65), applique a desc+0x40 (1247) et desc+0x68 (1249),
+et plancher de hold+0x58 par `EXP_TIME > EXP_FLOOR ? EXP_TIME : EXP_FLOOR` (1325).
+
+### P3. EXP_TIME
+
+0.02f par defaut (rr_exp.c:64), valeur effectivement utilisee journalisee dans NEW (1326).
+
+### P4. Ordre d ecriture
+
+Impossible a prouver statiquement que l ecriture du hold precede l Init des slots : `game_views_updater`
+ne nominee le updater que par la chaine, le corps de `BattleScreensUpdater.OnUpdate` (slot indirect)
+n est pas traçable, et l ouverture d un conteneur cree le SlotUpdater a la demande, apres coup. Le
+hold est donc ecrit des que le pointeur est publie, sans garantie d antériorité sur Init.
+
+Valeurs courantes de desc+0x40 et desc+0x68 journalisees avant ecriture, en mode all seulement :
+`CUR <desc> shine=... icon=...` (rr_exp.c:1244).
+
+### P5. Anti-regression
+
+Le mecanisme ecrit est identique pour les trois champs : seul le nombre change. La difference de
+symptome entre modes separe donc le hold des durees.

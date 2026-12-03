@@ -332,6 +332,30 @@ static int cfg_save_at(const wchar_t* path, const BR_Config* b) {
     return 0;
 }
 
+/* Mode du fast scan en clair : exp_mode=hold, hold_shine ou all. Premier
+ * fichier retenu, relu seul car les cles sont textuelles. */
+static int cfg_load_exp(const wchar_t* path, BR_Config* b) {
+    FILE* f = _wfopen(path, L"r");
+    char line[256];
+    static const char* const names[] = { "hold", "hold_shine", "all" };
+    int found = 0, i;
+    if (!f) return 1;
+    while (!found && fgets(line, sizeof(line), f)) {
+        char* nl = strpbrk(line, "\r\n");
+        char* value;
+        if (nl) *nl = 0;
+        if (strncmp(line, "exp_mode", 8)) continue;
+        value = line + 8;
+        while (*value == ' ' || *value == '\t') value++;
+        if (*value == '=') value++;
+        while (*value == ' ' || *value == '\t') value++;
+        for (i = 0; i < 3 && !found; i++)
+            if (!_stricmp(value, names[i])) { b->exp_mode = i; found = 1; }
+    }
+    fclose(f);
+    return 1;
+}
+
 static int cfg_load_at(const wchar_t* path, BR_Config* b) {
     FILE* f = _wfopen(path, L"r");
     if (!f) return 0;
@@ -369,10 +393,13 @@ static int cfg_load_at(const wchar_t* path, BR_Config* b) {
         else if (br_config_set(&loaded, line, (int)number)) {
             if (!strcmp(line, "aa_los_on")) have_los = 1;
             if (!strcmp(line, "aa_bone")) have_bone = 1;
+        } else if (!strcmp(line, "exp_mode")) {
+            if (number >= 0 && number <= 2) loaded.exp_mode = (int)number;
         }
     }
     int ok = !ferror(f);
     fclose(f);
+    if (ok) ok = cfg_load_exp(path, &loaded);
     if (ok) {
         if (!have_los && legacy_visible >= 0) loaded.aa_los_on = legacy_visible;
         if (!have_bone && legacy_head >= 0) loaded.aa_bone = legacy_head ? 0 : 1;
@@ -380,6 +407,7 @@ static int cfg_load_at(const wchar_t* path, BR_Config* b) {
         BR_SETTINGS(BR_APPLY)
 #undef BR_APPLY
         memcpy(b->color, loaded.color, sizeof(b->color));
+        { extern void exp_set_mode_from_config(int); exp_set_mode_from_config(b->exp_mode); }
     }
     return ok;
 }
