@@ -1029,3 +1029,16 @@ Valeurs courantes de desc+0x40 et desc+0x68 journalisees avant ecriture, en mode
 
 Le mecanisme ecrit est identique pour les trois champs : seul le nombre change. La difference de
 symptome entre modes separe donc le hold des durees.
+
+### Paquet v-test10
+
+`distrib/v-test10/` : cinq fichiers, manifeste complet verifie. Tag provisoire sur 252e7d5, builds,
+paquet, tag deplace ; 252e7d5 reste ancetre.
+
+| fichier | SHA-256 |
+|---|---|
+| _wl.txt | 58C7B8F5E71742332A96604DFF172972061B2EF5046DD18E6380BFEB2E7D3891 |
+| CHANGELOG.md | 081B7CCF23EED024406939C9731283122A3A7BA29D62D5F3FF1210998F59B284 |
+| RobRunAIO.exe | DCBA652B6FA006984A18C3B89443C05A10FEACA1DA0AE4A43F13CC3DA51DDDDB |
+| RobRunPort.exe | F2316DF87E5C1F99A3B68BBF3EAACD30859BFC18A391C4EE15539F267CA4D3E5 |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
