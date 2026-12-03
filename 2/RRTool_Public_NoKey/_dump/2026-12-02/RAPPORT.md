@@ -926,3 +926,58 @@ paquet, tag deplace sur ce commit ; 6e52f7c reste ancetre. Premiere ligne attend
 | RobRunAIO.exe | 609561771DCCFF60D183A14E36EF9528B35532B685E590B22351CEAA9313C6BF |
 | RobRunPort.exe | B294F09AADA5BE6512481341A682F07A04B831404CD328722658F64A7A8265BC |
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+
+## Passe 14 - diagnostic cible KeyNotFoundException
+
+### D1. Cartographie depuis la pile
+
+`InventoryCellsRevealSlotUpdater` (internal, dump 307236) : `_model` (IRevealContainerModel) 0x20
+(307239), `_viewDescriptions` (InventoryRevealViewDescriptions) 0x28 (307240), `_inventoryView`
+(ScrolledCellsUiView) 0x30 (307241), `_uiSoundObject` (GameObject) 0x38 (307242), `_templateContent`
+(PooledLoadedComponentContent<InventoryCellsRevealView>) 0x40 (307243), `_context`
+(IInventoryItemMoveContext) 0x48 (307244), `_inventorySlotModel` (IInventoryItemModel) 0x50
+(307245), `_slotIndex` (int) 0x58 (307246), `_inventoryCellsSizeDescription` 0x60 (307247),
+`_inventoryItemViewDescriptions` (InventoryItemViewDescriptions) 0x68 (307248), `_content`
+(IDisposableContent<InventoryCellsRevealView>) 0x70 (307249), `_currentItem`
+(InventoryItemDescription) 0x78 (307250), `_state` (RevealState) 0x80 (307251), `_scanDuration`
+(float) 0x84 (307252), `_shineDuration` (Nullable<float>) 0x88 (307253), `_iconRevealDuration`
+(Nullable<float>) 0x90 (307254), `_scanEndTime` / `_shineEndTime` / `_iconRevealEndTime` (float)
+0x98 / 0x9C / 0xA0 (307255-307257).
+
+**Aucun dictionnaire ni aucune cle dans cette classe.** La cle lui vient de l exterieur : la lecture
+`48 8B 4F 40` de OnUpdate (0xA67AE0) puis un appel virtuel d acces par cle, et `48 8B 48 20` en
+0xA67B80 pour le modele.
+
+La cle est de type **RarityItem** : `InventoryRevealViewDescriptions.get_Item(RarityItem rarity)`
+(dump 307519), sur `ReadOnly.Dictionary<RarityItem, RevealViewDescription>` 0x20 (dump 307423).
+RarityItem est une classe ; -1920615040 est la projection 32 bits d un pointeur.
+
+Cle de type pointeur tronque en int : **confirme**. La cle est un pointeur d objet managé dont on ne
+garde que les 32 bits bas, elle ne peut donc pas se retrouver avec les memes valeurs que les cles
+installees.
+
+`InventoryCellsRevealUpdater` (307293) : `_updaters` (List<IUpdater>) 0x20 (307296) est la liste des
+slots ; SlotUpdater y est ajoute par `TryAddInventoryRevealUpdaters` (dump 307339) et alimente par
+`Init` (0xA68600, dump 307305) via `InventoryCellsRevealSlotUpdater.Init` (0xA67810, dump 307262).
+
+### D2. Confrontation avec nos ecritures
+
+Champs ecrits : `hold+0x58` (TimeToOneCellBorder de l objet), `desc+0x40` et `desc+0x68`
+(durees de RevealShineFxSettings et IconRevealFxSettings). Aucun n est la cle et aucun ne la contient :
+la cle est un RarityItem, les durees sont des floats sans lien avec elle.
+
+Les slots portent bien `_viewDescriptions` en 0x28, et la classe Description ne porte aucun
+RarityItem : l identite de la cle vient du pair de liste ou du dictionnaire amont, pas des champs
+reecrits. **La cause du KeyNotFoundException n est donc pas, directement, une de nos ecritures.**
+
+### D3. Strategie
+
+Une seule ecriture par conteneur : `g_last_hold` memorise le hold, sortie immediate s il n a pas
+change (rr_exp.c:1326-1327), remise a zero au retrait et a chaque re-resolution. La valeur de
+hold+0x58 passse par `EXP_TIME`, montee par defaut a 0.005f (rr_exp.c:64). Journal :
+`NEW hold=... time=... mode=...` a la decouverte, puis `WRITE via=...` par conteneur.
+
+### D4. Bissection
+
+Trois drapeaux exclusifs : `FS_HOLD_ONLY` (hold+0x58), `FS_HOLD_SHINE` (plus desc+0x40), `FS_ALL`
+(les trois, defaut), selectionnes en tete de rr_exp.c:65-77. `zero_desc` est coupe par `#if`.

@@ -57,6 +57,25 @@ static uint64_t g_hold;
 static int      g_writes;      /* ecritures reelles de la passe */
 static int      g_touched;     /* entrees parcourues et ecrites */
 static int g_w58, g_w40, g_w68; /* ecritures par champ de la passe */
+
+/* Une seule ecriture par conteneur : tant que le hold ne change pas, rien n est
+ * reecrit. La valeur de 0.58 est reglable par EXP_TIME.
+ * Bissection D4 : un seul mode a la fois, mutuellement exclusifs. */
+#define EXP_TIME 0.005f
+#if defined(FS_HOLD_ONLY)
+#define FS_DO_TIME 1
+#define FS_DO_SHINE 0
+#define FS_DO_ICON 0
+#elif defined(FS_HOLD_SHINE)
+#define FS_DO_TIME 1
+#define FS_DO_SHINE 1
+#define FS_DO_ICON 0
+#else
+#define FS_DO_TIME 1
+#define FS_DO_SHINE 1
+#define FS_DO_ICON 1
+#endif
+static uint64_t g_last_hold;
 #define EXP_MAX_ENTRIES 500
 #define EXP_HOLD_TIME   0x58u  /* TimeToOneCellBorder, dump 307445 */
 #define EXP_HOLD_LIST   0x18u  /* _list, dump 307422 */
@@ -1225,9 +1244,12 @@ static int set_f(uint64_t addr, float v, float tol) {
  * (0x50 + 0x8, reference PaletteColor, dump 461463) : c est un ecrasement
  * volontaire de 4 octets sur un pointeur. */
 static void zero_desc(uint64_t desc) {
-    /* 0x58 retire : GlowColor du bloc icone, reference que 4 octets corrompent. */
+#if FS_DO_SHINE
     if (set_f(desc + EXP_DESC_SHINE, 0.0f, 0.001f)) g_writes++, g_w40++;
+#endif
+#if FS_DO_ICON
     if (set_f(desc + EXP_DESC_ICON, 0.0f, 0.001f)) g_writes++, g_w68++;
+#endif
 }
 
 static int chain_collect(uint64_t updater) {
@@ -1236,6 +1258,7 @@ static int chain_collect(uint64_t updater) {
     int i;
     g_ninst = 0;
     g_hold = 0;
+    g_last_hold = 0;
     /* updater+0x70 (BattleEntitiesUpdater._battleModel, dump 239056) puis
      * +0x540, repli updater+0x68 (_battleScreenContent, dump 239055) puis
      * +0x540 (RevealViewDescriptions, dump 241255). Le second est retenu si le
@@ -1299,8 +1322,15 @@ static int hold(void) {
     g_w58 = g_w40 = g_w68 = 0;
     if (!p_qw(hold_obj)) return 0;
 
-    /* TimeToOneCellBorder, reecrit a chaque passe : le jeu le remet. */
-    if (set_f(hold_obj + EXP_HOLD_TIME, 0.0001f, 0.00001f)) g_writes++, g_w58++;
+    /* Une seule ecriture par conteneur : sans changement de hold, on sort. */
+    if (hold_obj == g_last_hold) return 1;
+    g_last_hold = hold_obj;
+    elog("NEW hold=%llx time=%.4f mode=%s", (unsigned long long)hold_obj, (double)EXP_TIME,
+         FS_DO_SHINE ? (FS_DO_ICON ? "all" : "shine") : "hold");
+#if FS_DO_TIME
+    /* TimeToOneCellBorder, ecrit une fois par conteneur. */
+    if (set_f(hold_obj + EXP_HOLD_TIME, EXP_TIME, 0.0001f)) g_writes++, g_w58++;
+#endif
 
     /* Forme dictionnaire : entries a +0x18, compte a +0x20, longueur du
      * tableau a entries+0x18, valeur d entree a +0x10. */
@@ -1335,7 +1365,7 @@ static int hold(void) {
             if (g_touched) used = 2;
         }
     }
-    elog("PASS via=%s hold=%llx dict=%d list=%d touched=%d w58=%d w40=%d w68=%d writes=%d",
+    elog("WRITE via=%s hold=%llx dict=%d list=%d touched=%d w58=%d w40=%d w68=%d writes=%d",
          used == 1 ? "dict" : used == 2 ? "list" : "aucun",
          (unsigned long long)hold_obj, dump_ok ? 1 : 0, list_ok ? 1 : 0,
          g_touched, g_w58, g_w40, g_w68, g_writes);
@@ -1352,6 +1382,7 @@ static void restore(void) {
 #endif
     g_ninst = 0;
     g_hold = 0;
+    g_last_hold = 0;
 }
 
 static DWORD WINAPI exp_thread(void* p) {
