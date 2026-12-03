@@ -1155,3 +1155,17 @@ champ de description, pas une frame. Il reste neutre, et le journal le montre pa
 Le plancher `4 x periode` protege les machines lentes. L original borne la vitesse : on ne descend
 pas sous le tiers de ce que le jeu a prevu. La frame n est qu un raffinement, applique seulement s il
 retarde davantage.
+
+### Paquet v-test13
+
+`distrib/v-test13/` : cinq fichiers, manifeste complet verifie. Tag provisoire sur d71aba5, builds,
+paquet, tag deplace ; d71aba5 reste ancetre. Ligne de journal type :
+`NEW hold=<adresse> period8=8ms frame=0.0000s orig=1.2000 src=orig dur=0.4000 mode=all`.
+
+| fichier | SHA-256 |
+|---|---|
+| _wl.txt | 1A1B5218AF4D057A2FF48FB90B1A2D3A2623543A6D6C3CBEA9A6F13B0E49B8C6 |
+| CHANGELOG.md | B78BD3197BED64D503BEEC0279D7E9C452B1BF9D34AEAF969C1AD1950CF788EB |
+| RobRunAIO.exe | 2BC18E3842DEFB78554F9FA70D8591DF378241B36CE36607475348B1AB2BFEA6 |
+| RobRunPort.exe | 2518FD0CB82614F085D1862993C7CD921956345E6A23299ADF4B7E1AFB991637 |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
