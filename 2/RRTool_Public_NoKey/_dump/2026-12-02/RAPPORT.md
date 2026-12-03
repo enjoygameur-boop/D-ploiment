@@ -1042,3 +1042,24 @@ paquet, tag deplace ; 252e7d5 reste ancetre.
 | RobRunAIO.exe | DCBA652B6FA006984A18C3B89443C05A10FEACA1DA0AE4A43F13CC3DA51DDDDB |
 | RobRunPort.exe | F2316DF87E5C1F99A3B68BBF3EAACD30859BFC18A391C4EE15539F267CA4D3E5 |
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+
+## Passe 16 - plancher, persistance
+
+### P1. Plancher et rapport frame/duree
+
+`EXP_FLOOR` porte a **0.02f** (rr_exp.c:65), `EXP_TIME` a 0.02f (rr_exp.c:64).
+
+Rapport frame/duree : une frame dure 16,7 ms a 60 FPS (1000 / 60). Tout plancher inferieur a
+0,0167 s expire donc potentiellement dans la meme frame que l ecriture : le slot se termine avant
+que la cellule suivante ait pu lire une cle valide. Le plancher de 0.02f couvre une frame entiere
+avec une marge d une demi-frame. L ancien 0.001f, et a fortiori 0.0f des prerequises, ne la couvraient
+pas.
+
+### P2. Persistance de exp_mode
+
+Le chemin de sauvegarde est `br_config_save` (rr_esp.c:416) -> `cfg_save_at` (314) : la boucle
+generique ecrit `cle=int`, donc `exp_mode=0` et non `hold`.
+
+Ligne corrigee : **rr_esp.c:323-329**, dans `cfg_save_at`. La cle `exp_mode` est ecrite en clair par
+une table locale (`hold`, `hold_shine`, `all`), valeur hors bornes ramenee a `hold`, et les autres
+cles gardent la forme numerique.

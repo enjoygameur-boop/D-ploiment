@@ -320,6 +320,13 @@ static int cfg_save_at(const wchar_t* path, const BR_Config* b) {
     for (size_t i = 0; i < sizeof(g_cfg_ints) / sizeof(g_cfg_ints[0]); ++i) {
         const CFG_INT* field = &g_cfg_ints[i];
         int value = *(const int*)((const char*)b + field->offset);
+        /* exp_mode est lu en clair par cfg_load_exp : ecrit en texte, pas en nombre. */
+        if (!strcmp(field->key, "exp_mode")) {
+            static const char* const m[] = { "hold", "hold_shine", "all" };
+            fprintf(f, "%s=%s\n", field->key,
+                    (value >= 0 && value <= 2) ? m[value] : m[0]);
+            continue;
+        }
         fprintf(f, "%s=%d\n", field->key, value);
     }
     for (int i = 0; i < BR_COLOR_COUNT; ++i)

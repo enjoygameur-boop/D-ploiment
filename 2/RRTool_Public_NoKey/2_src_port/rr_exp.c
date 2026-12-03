@@ -61,8 +61,8 @@ static int g_w58, g_w40, g_w68; /* ecritures par champ de la passe */
 /* Une seule ecriture par conteneur : tant que le hold ne change pas, rien n est
  * reecrit. Valeur de hold reglable par EXP_TIME, plancher EXP_FLOOR sous lequel
  * une duree nulle terminerait le slot sur la meme frame. Mode par exp_mode. */
-#define EXP_TIME 0.02f
-#define EXP_FLOOR 0.001f
+#define EXP_TIME 0.02f   /* 16.7 ms a 60 FPS : le plancher doit couvrir une frame */
+#define EXP_FLOOR 0.02f
 static int g_mode = RR_EXP_HOLD;
 static uint64_t g_last_hold;
 static const char* mode_name(int m) {
