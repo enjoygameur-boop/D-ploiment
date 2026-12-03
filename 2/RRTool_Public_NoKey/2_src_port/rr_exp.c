@@ -77,7 +77,7 @@ static const char* mode_name(int m) {
 #define EXP_ENTRY_DESC  0x10u  /* Pair.Description, dump 307405 */
 #define EXP_DESC_SHINE  0x40u  /* ShineSettings.Duration, 0x18 + 0x28, dump 461575 */
 #define EXP_DESC_ICON   0x68u  /* IconRevealSettings.Duration, 0x50 + 0x18, dump 461469 */
-#define EXP_DESC_GLOW   0x58u  /* IconRevealSettings.GlowColor, 0x50 + 0x8, PaletteColor = classe : non utilise (v-test7) */
+#define EXP_DESC_GLOW   0x58u  /* IconRevealSettings.GlowColor, 0x50 + 0x8, PaletteColor = classe : non utilise */
 #define EXP_DESC_WRITES 2
 
 static int name_ok(uint64_t cand);

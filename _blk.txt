@@ -1,0 +1,17 @@
+/* Une seule ecriture par conteneur : tant que le hold ne change pas, rien n est
+ * reecrit. Valeur de hold reglable par EXP_TIME, plancher EXP_FLOOR sous lequel
+ * une duree nulle terminerait le slot sur la meme frame. Mode par exp_mode. */
+#define EXP_TIME 0.02f
+#define EXP_FLOOR 0.001f
+static int g_mode = RR_EXP_HOLD;
+static uint64_t g_last_hold;
+static const char* mode_name(int m) {
+    return m == RR_EXP_ALL ? "all" : m == RR_EXP_HOLD_SHINE ? "hold_shine" : "hold";
+}
+void exp_set_mode_from_config(int m) {
+    if (m < RR_EXP_HOLD || m > RR_EXP_ALL) m = RR_EXP_HOLD;
+    if (m == g_mode) return;
+    g_mode = m;
+    g_last_hold = 0;   /* nouveau mode : le conteneur courant sera reecrit */
+    elog("MODE %s", mode_name(m));
+}
