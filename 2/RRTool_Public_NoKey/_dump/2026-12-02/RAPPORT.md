@@ -1256,3 +1256,16 @@ if (f > EXP_MAX) f = EXP_MAX;
 Ecart mesure : seule difference de comportement avec la passe 20, le repli `EXP_MAX` et le plancher
 `EXP_MIN` passent desormais par le plancher de periode, sans effet visible puisque la periode est de
 l ordre de 8 ms et le clamp de sortie a 0.25.
+
+### Paquet v-test15
+
+`distrib/v-test15/` : cinq fichiers, manifeste complet verifie. Tag provisoire sur f5cbdba, builds,
+paquet, tag deplace ; f5cbdba reste ancetre. Meme formule que v-test14, seule la forme change.
+
+| fichier | SHA-256 |
+|---|---|
+| _wl.txt | B7E86D2838757D2AD0DC0D0B88BF4E03DF4F9BD10EEDB86D764AA352EAE99822 |
+| CHANGELOG.md | 56B2928A8B1A55FAE98928140B18A9BC6BE5B9F55CF6CD74D4BB4114D6CF1513 |
+| RobRunAIO.exe | FA8B801231E28F2B9A9973E995961BCF89BEA4D4824D080367DDB6646FBF4B14 |
+| RobRunPort.exe | 37C7B002DBF12E81FD366F665B61470EFEAEF78ED2FD9FC0FD0F64040058CE25 |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
