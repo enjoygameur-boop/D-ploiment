@@ -1301,3 +1301,17 @@ Deux idees sont invalidees par la mesure :
    la duree a une frame est fausse.
 2. Le calcul adaptatif. Ses bornes neutralisaient ses trois sources ; le resultat ne dependait que
    de valeurs deja fixes.
+
+### Paquet v-test17
+
+`distrib/v-test17/` : cinq fichiers, manifeste complet verifie. Tag provisoire sur a936459, builds,
+paquet, tag deplace ; a936459 reste ancetre. Ligne de journal type :
+`NEW hold=0x1F2A9C40 dur=0.0200 mode=hold`.
+
+| fichier | SHA-256 |
+|---|---|
+| _wl.txt | 4A4F9BCBF396F5FE6313A86FC2FAFC4D11493F4EB9AA89DBA2B5F47F09C58866 |
+| CHANGELOG.md | 69B1AE4715A9F00ED32CFCA1E1FBEDF278B3A7F3233361E791A54A450DE2ED08 |
+| RobRunAIO.exe | 5427431870EFDB039C30AD6AB8ACE8047AD5D6F93AD9ADA816E94E8AF6E2115F |
+| RobRunPort.exe | CA2E5CD8211F386D14A7BDFADB8E28BE4ADA4312F384C8059CE7C464B01536FD |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
