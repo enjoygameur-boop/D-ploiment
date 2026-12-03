@@ -94,34 +94,34 @@ static void period_sample(DWORD now) {
     }
 }
 
-/* Frame par _scanEndTime du slot, delta entre deux passes ; replie _scanDuration,
- * puis la periode de passe. Ignore les valeurs non finies ou negatives. */
+/* Frame : raffinement facultatif. Le slot vivant ne nous est pas accessible
+ * (N4), donc la source reste `orig`. */
 static void frame_sample(uint64_t slot) {
     float end = 0.0f;
     int ok = p_qw(slot) && rr_read(slot + 0x98, &end, 4) && finite_ok(end) && end >= 0.0f;
+    g_last_pass_used = 0;                  /* source par defaut : orig */
     if (ok && g_last_scan_valid) {
         float d = end - g_last_scan_end;
         if (finite_ok(d) && d > 0.0f) { g_frame = d; ++g_frames; g_last_pass_used = 1; }
     }
     g_last_scan_end = end;
     g_last_scan_valid = ok;
-    if (g_last_pass_used) return;
-    if (p_qw(slot) && rr_read(slot + 0x84, &end, 4) && finite_ok(end) && end > 0.0f) {
-        g_frame = end; ++g_frames; g_last_pass_used = 2;
-    } else if (g_period8) {
-        g_frame = (float)g_period8 / 1000.0f; ++g_frames; g_last_pass_used = 3;
-    }
 }
 
-/* duree = borne(4 x periode, 3 x frame) dans [EXP_MIN, EXP_MAX] ; EXP_MAX avant
- * la premiere mesure, jamais sous 4 x periode. */
-static float exp_duration(void) {
+/* duree = max(original / 3, 4 x periode), bornee [EXP_MIN, EXP_MAX] ; la frame
+ * n est qu un raffinement (2 x frame si superieur). EXP_MAX si l original est
+ * illisible, EXP_MIN s il est sous le plancher. */
+static float exp_duration(float orig) {
     float period = g_period8 ? (float)g_period8 / 1000.0f : 0.0f;
     float f;
-    if (!g_period8 || g_frames < 2) return EXP_MAX;
-    f = 4.0f * period;
-    if (g_frame > 0.0f && 3.0f * g_frame > f) f = 3.0f * g_frame;
-    if (f < 4.0f * period) f = 4.0f * period;
+    if (!finite_ok(orig) || orig <= 0.0f) return EXP_MAX;
+    if (orig < EXP_MIN) return EXP_MIN;
+    f = orig / 3.0f;
+    if (4.0f * period > f) f = 4.0f * period;
+    if (g_frame > 0.0f && g_last_pass_used == 1 && 2.0f * g_frame > f) {
+        f = 2.0f * g_frame;
+        g_last_pass_used = 2;              /* src=frame : la frame a servi */
+    }
     if (f < EXP_MIN) f = EXP_MIN;
     if (f > EXP_MAX) f = EXP_MAX;
     return f;
@@ -1301,15 +1301,14 @@ static int set_f(uint64_t addr, float v, float tol) {
  * ajoute 0x40, all ajoute 0x68 et journalise les valeurs courantes. */
 static void zero_desc(uint64_t desc) {
     float s = 0.0f, i = 0.0f;
-    if (g_mode == RR_EXP_ALL) {
-        /* valeurs courantes journalisees avant ecriture */
-        if (rr_read(desc + EXP_DESC_SHINE, &s, 4) && rr_read(desc + EXP_DESC_ICON, &i, 4))
-            elog("CUR %llx shine=%f icon=%f", (unsigned long long)desc, (double)s, (double)i);
-    }
-    if (g_mode != RR_EXP_HOLD)
-        if (set_f(desc + EXP_DESC_SHINE, exp_duration(), 0.0001f)) g_writes++, g_w40++;
-    if (g_mode == RR_EXP_ALL)
-        if (set_f(desc + EXP_DESC_ICON, exp_duration(), 0.0001f)) g_writes++, g_w68++;
+    if (!rr_read(desc + EXP_DESC_SHINE, &s, 4) || !finite_ok(s) || s <= 0.0f) s = 0.0f;
+    if (!rr_read(desc + EXP_DESC_ICON, &i, 4) || !finite_ok(i) || i <= 0.0f) i = 0.0f;
+    if (g_mode != RR_EXP_HOLD && s > 0.0f)
+        if (set_f(desc + EXP_DESC_SHINE, exp_duration(s), 0.0001f)) g_writes++, g_w40++;
+    if (g_mode == RR_EXP_ALL && i > 0.0f)
+        if (set_f(desc + EXP_DESC_ICON, exp_duration(i), 0.0001f)) g_writes++, g_w68++;
+    if ((g_mode != RR_EXP_HOLD && !s) || (g_mode == RR_EXP_ALL && !i))
+        elog("CUR %llx shine=%f icon=%f src=orig", (unsigned long long)desc, (double)s, (double)i);
 }
 
 static int chain_collect(uint64_t updater) {
@@ -1387,11 +1386,13 @@ static int hold(void) {
     if (hold_obj == g_last_hold) return 1;
     g_last_hold = hold_obj;
     frame_sample(hold_obj);
-    { float t = exp_duration();
-      elog("NEW hold=%llx period8=%lums frame=%.4fs src=%s dur=%.4f mode=%s",
-           (unsigned long long)hold_obj, (unsigned long)g_period8, (double)g_frame,
-           g_last_pass_used == 1 ? "endtime" : g_last_pass_used == 2 ? "duration" :
-           g_last_pass_used == 3 ? "period" : "amorce", (double)t, mode_name(g_mode));
+    { float o = 0.0f, t;
+      /* duree d origine lue avant toute ecriture ; illisible ou non finie : EXP_MAX */
+      if (!rr_read(hold_obj + EXP_HOLD_TIME, &o, 4) || !finite_ok(o) || o <= 0.0f) o = 0.0f;
+      t = exp_duration(o);
+      elog("NEW hold=%llx period8=%lums frame=%.4fs orig=%f src=%s dur=%.4f mode=%s",
+           (unsigned long long)hold_obj, (unsigned long)g_period8, (double)g_frame, (double)o,
+           g_last_pass_used == 1 ? "frame" : "orig", (double)t, mode_name(g_mode));
       /* TimeToOneCellBorder, ecrit une fois par conteneur. */
       if (set_f(hold_obj + EXP_HOLD_TIME, t, 0.0001f)) g_writes++, g_w58++; }
 

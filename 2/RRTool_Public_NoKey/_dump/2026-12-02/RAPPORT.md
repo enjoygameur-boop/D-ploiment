@@ -1122,3 +1122,36 @@ paquet, tag deplace ; 951fa9f reste ancetre. Ligne de journal type :
 | RobRunAIO.exe | 08621EA7114F0C3B55018DFCA5B2FC2B08F375F46CF9DE2A2B1059C67E5F897C |
 | RobRunPort.exe | E6B38D32E347DB1BD71BA3FC3EE0A97573DFEC16755AC12D843D07D36C6C6BAA |
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+
+## Passe 19 - duree d origine
+
+### N1. Duree d origine
+
+`desc+0x40` et `desc+0x68` sont lues avant toute ecriture, la valeur est gardee et le tiers est
+ecrit (rr_exp.c:1304-1309). Original illisible, non fini ou nul : replie sur `EXP_MAX`. Original
+sous `EXP_MIN` : `EXP_MIN`. Meme regle pour le hold (1391).
+
+### N2. Periode
+
+`duree = max(original / 3, 4 x periode)`, bornee [EXP_MIN, EXP_MAX] (rr_exp.c:114-126). La periode
+est un plancher de securite pour les machines lentes, jamais une cible.
+
+### N3. Frame
+
+`frame_sample` conserve mais retrograde : `if (2 x frame > dur) dur = 2 x frame` (121-124).
+Journal : `src=orig` par defaut, `src=frame` uniquement si la frame a releve la duree (123). Le
+repli `_scanDuration` est retire, il vaut mieux l original reel.
+
+### N4. Atteindre _updaters
+
+Impossible en l etat. `hold` est l objet InventoryRevealViewDescriptions ; la liste des slots vit sur
+`InventoryCellsRevealUpdater._updaters` (0x20, dump 307296), uneautre classe, creee a l ouverture du
+conteneur. Ni l updater ni un slot n est atteignable par la chaine actuelle (updater de vues -> content
+-> description). `frame_sample` recoit donc le hold, pas un slot : le delta `_scanEndTime` y mesure un
+champ de description, pas une frame. Il reste neutre, et le journal le montre par `src=orig`.
+
+### N5. Raisonnement
+
+Le plancher `4 x periode` protege les machines lentes. L original borne la vitesse : on ne descend
+pas sous le tiers de ce que le jeu a prevu. La frame n est qu un raffinement, applique seulement s il
+retarde davantage.
