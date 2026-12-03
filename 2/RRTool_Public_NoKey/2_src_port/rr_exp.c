@@ -58,78 +58,13 @@ static int      g_writes;      /* ecritures reelles de la passe */
 static int      g_touched;     /* entrees parcourues et ecrites */
 static int g_w58, g_w40, g_w68; /* ecritures par champ de la passe */
 
-/* Bornes de la duree calculee, diviseur de l original. */
-#define EXP_DIV 12.0f
-#define EXP_MIN 0.02f
-#define EXP_MAX 0.25f
-/* Perimetre du pas de boucle pendant qu un conteneur est ouvert. */
-#define EXP_STEP_MS 8
-#define EXP_PASS_MS 500
+/* Duree fixe, calibree sur le pire cas mesure : 0.02 s tient sur une machine a
+ * 19 FPS. Aucune regulation : ni periode, ni frame, ni original. */
+#define EXP_DUR 0.02f
+/* Garde : la branche liste lit ces deux constantes, sous #if 0. */
+#define EXP_MAX_ENTRIES 500
+#define EXP_HOLD_TIME   0x58u  /* TimeToOneCellBorder, dump 307445 */
 
-/* Periode de passe, moyenne glissante sur 8. */
-static DWORD g_last_pass;
-static DWORD g_period8;
-static DWORD g_period_ring[8];
-static int   g_period_n;
-/* Frame mesuree sur _scanEndTime, repli _scanDuration, puis periode seule. */
-static float g_last_scan_end;
-static int   g_last_scan_valid;
-static float g_frame;
-static int   g_frames;
-static int   g_last_pass_used;
-
-static void period_sample(DWORD now) {
-    DWORD d;
-    if (!g_last_pass) { g_last_pass = now; return; }
-    d = now - g_last_pass;
-    g_last_pass = now;
-    if (!d || d > 5000) return;
-    g_period_ring[g_period_n & 7] = d;
-    ++g_period_n;
-    if (g_period_n < 8) return;
-    {
-        DWORD sum = 0;
-        int i;
-        for (i = 0; i < 8; i++) sum += g_period_ring[i];
-        g_period8 = sum / 8;
-    }
-}
-
-/* Retire de l appel en v-test14 : le hold n est pas un slot vivant, la mesure
- * portait sur un champ de description. Gardee sous #if 0 pour la suite. */
-#if 0
-static void frame_sample(uint64_t slot) {
-    float end = 0.0f;
-    int ok = p_qw(slot) && rr_read(slot + 0x98, &end, 4) && finite_ok(end) && end >= 0.0f;
-    g_last_pass_used = 0;                  /* source par defaut : orig */
-    if (ok && g_last_scan_valid) {
-        float d = end - g_last_scan_end;
-        if (finite_ok(d) && d > 0.0f) { g_frame = d; ++g_frames; g_last_pass_used = 1; }
-    }
-    g_last_scan_end = end;
-    g_last_scan_valid = ok;
-}
-#endif
-
-/* duree = clamp(max(original / EXP_DIV, 4 x periode), EXP_MIN, EXP_MAX).
- * Source choisie par branches, plancher de periode applique ensuite, clamp
- * unique en sortie. EXP_MAX si l original est illisible, EXP_MIN s il est sous
- * le plancher. Le raffinement frame reste inactif en v-test14. */
-static float exp_duration(float orig) {
-    float period = g_period8 ? (float)g_period8 / 1000.0f : 0.0f;
-    float f;
-    if (!finite_ok(orig) || orig <= 0.0f) f = EXP_MAX;
-    else if (orig < EXP_MIN) f = EXP_MIN;
-    else f = orig / EXP_DIV;
-    if (4.0f * period > f) f = 4.0f * period;
-    if (g_frame > 0.0f && g_last_pass_used == 1 && 2.0f * g_frame > f) {
-        f = 2.0f * g_frame;
-        g_last_pass_used = 2;              /* src=frame : la frame a servi */
-    }
-    if (f < EXP_MIN) f = EXP_MIN;
-    if (f > EXP_MAX) f = EXP_MAX;
-    return f;
-}
 static int g_mode = RR_EXP_HOLD;
 static uint64_t g_last_hold;
 static const char* mode_name(int m) {
@@ -137,8 +72,6 @@ static const char* mode_name(int m) {
 }
 
 
-#define EXP_MAX_ENTRIES 500
-#define EXP_HOLD_TIME   0x58u  /* TimeToOneCellBorder, dump 307445 */
 #define EXP_HOLD_LIST   0x18u  /* _list, dump 307422 */
 #define EXP_HOLD_DICT   0x20u  /* _dictionary, dump 307423 */
 #define EXP_ENTRY_DESC  0x10u  /* Pair.Description, dump 307405 */
@@ -1308,9 +1241,9 @@ static void zero_desc(uint64_t desc) {
     if (!rr_read(desc + EXP_DESC_SHINE, &s, 4) || !finite_ok(s) || s <= 0.0f) s = 0.0f;
     if (!rr_read(desc + EXP_DESC_ICON, &i, 4) || !finite_ok(i) || i <= 0.0f) i = 0.0f;
     if (g_mode != RR_EXP_HOLD && s > 0.0f)
-        if (set_f(desc + EXP_DESC_SHINE, exp_duration(s), 0.0001f)) g_writes++, g_w40++;
+        if (set_f(desc + EXP_DESC_SHINE, EXP_DUR, 0.0001f)) g_writes++, g_w40++;
     if (g_mode == RR_EXP_ALL && i > 0.0f)
-        if (set_f(desc + EXP_DESC_ICON, exp_duration(i), 0.0001f)) g_writes++, g_w68++;
+        if (set_f(desc + EXP_DESC_ICON, EXP_DUR, 0.0001f)) g_writes++, g_w68++;
     if ((g_mode != RR_EXP_HOLD && !s) || (g_mode == RR_EXP_ALL && !i))
         elog("CUR %llx shine=%f icon=%f src=orig", (unsigned long long)desc, (double)s, (double)i);
 }
@@ -1322,7 +1255,6 @@ static int chain_collect(uint64_t updater) {
     g_ninst = 0;
     g_hold = 0;
     g_last_hold = 0;
-    g_last_scan_valid = 0;
     /* updater+0x70 (BattleEntitiesUpdater._battleModel, dump 239056) puis
      * +0x540, repli updater+0x68 (_battleScreenContent, dump 239055) puis
      * +0x540 (RevealViewDescriptions, dump 241255). Le second est retenu si le
@@ -1365,6 +1297,7 @@ static int resolve(void) {
 // Correction apres revue : le dictionnaire n a pas de compte lisible sur les
 // builds recentes. Entree unique : _dictionary +0x20 -> +0x18 -> +0x20, compte
 // +0x20, longueur du tableau +0x18.
+#if 0
 static int dict_ready(uint64_t hold_obj, uint64_t* entries, int32_t* count, int64_t* len) {
     uint64_t map = rr_u64(hold_obj + EXP_HOLD_DICT);
     *entries = p_qw(map) ? rr_u64(map + U_DICT_ENTRIES) : 0;
@@ -1373,6 +1306,7 @@ static int dict_ready(uint64_t hold_obj, uint64_t* entries, int32_t* count, int6
     if (!rr_read(*entries + U_ARR_LEN, len, 8)) return 0;
     return *count > 0 && *len > 0;
 }
+#endif
 
 static int hold(void) {
     uint64_t hold_obj = g_hold, entries, list, items;
@@ -1389,18 +1323,15 @@ static int hold(void) {
     /* Une seule ecriture par conteneur : sans changement de hold, on sort. */
     if (hold_obj == g_last_hold) return 1;
     g_last_hold = hold_obj;
-    { float o = 0.0f, t;
-      /* duree d origine lue avant toute ecriture ; illisible ou non finie : EXP_MAX */
-      if (!rr_read(hold_obj + EXP_HOLD_TIME, &o, 4) || !finite_ok(o) || o <= 0.0f) o = 0.0f;
-      t = exp_duration(o);
-      elog("NEW hold=%llx period8=%lums frame=na orig=%f dur=%.4f mode=%s div=%.0f",
-           (unsigned long long)hold_obj, (unsigned long)g_period8, (double)o,
-           (double)t, mode_name(g_mode), (double)EXP_DIV);
+    { elog("NEW hold=%llx dur=%.4f mode=%s", (unsigned long long)hold_obj,
+           (double)EXP_DUR, mode_name(g_mode));
       /* TimeToOneCellBorder, ecrit une fois par conteneur. */
-      if (set_f(hold_obj + EXP_HOLD_TIME, t, 0.0001f)) g_writes++, g_w58++; }
+      if (set_f(hold_obj + EXP_HOLD_TIME, EXP_DUR, 0.0001f)) g_writes++, g_w58++; }
 
-    /* Forme dictionnaire : entries a +0x18, compte a +0x20, longueur du
-     * tableau a entries+0x18, valeur d entree a +0x10. */
+    /* Forme dictionnaire gardee sous #if 0 : si elle revient, decommenter le
+     * bloc et retirer le #if 0 de dict_ready. */
+    dump_ok = 0;
+#if 0
     dump_ok = dict_ready(hold_obj, &entries, &count, &len);
     if (dump_ok) {
         if (count > EXP_MAX_ENTRIES) count = EXP_MAX_ENTRIES;
@@ -1413,6 +1344,7 @@ static int hold(void) {
         }
         if (g_touched) used = 1;      /* 0 = aucun, 1 = dict, 2 = list */
     }
+#endif
 
     /* Repli liste : items a +0x10, taille a +0x18, Description a +0x10.
      * Aussi retenu quand le dictionnaire rend zero element. */
@@ -1485,13 +1417,9 @@ static DWORD WINAPI exp_thread(void* p) {
             Sleep(50);
             continue;
         }
-        { DWORD t0 = GetTickCount();
-          hold();
-          period_sample(GetTickCount());
-          held = 1;
-          /* Conteneur ouvert : pas de 8 ms. */
-          { DWORD spent = GetTickCount() - t0;
-            Sleep(spent < EXP_STEP_MS ? EXP_STEP_MS - spent : 1); } }
+        hold();
+        held = 1;
+        Sleep(500);
     }
 }
 

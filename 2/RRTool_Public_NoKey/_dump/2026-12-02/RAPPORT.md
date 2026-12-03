@@ -1269,3 +1269,35 @@ paquet, tag deplace ; f5cbdba reste ancetre. Meme formule que v-test14, seule la
 | RobRunAIO.exe | FA8B801231E28F2B9A9973E995961BCF89BEA4D4824D080367DDB6646FBF4B14 |
 | RobRunPort.exe | 37C7B002DBF12E81FD366F665B61470EFEAEF78ED2FD9FC0FD0F64040058CE25 |
 | WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
+
+## Passe 23 - constante fixe
+
+### S1. Constante
+
+`EXP_DUR` 0.02f, seule valeur ecrite sur hold+0x58 et sur les deux durees (rr_exp.c:63, 1244, 1246,
+1327). Journal : `NEW hold=<adresse> dur=0.0200 mode=<-mode->` (1324).
+
+Supprimes : `exp_duration`, `period_sample`, `g_frame`, `g_frames`, `g_period8`, `g_period_ring`,
+`g_period_n`, `g_last_pass`, `g_last_scan_end`, `g_last_scan_valid`, `g_last_pass_used`, `EXP_DIV`,
+`EXP_MIN`, `EXP_MAX`, `EXP_STEP_MS`, `EXP_PASS_MS`. Recherche verifiee : zero reference restante a
+chacun. La boucle reprend `Sleep(500)` et le pas de 8 ms disparait.
+
+### S2. Nettoyage
+
+`frame_sample` supprime, plus de `#if 0` en attente. La branche dictionnaire est neutralisee :
+`dict_ready` et son bloc d appel passent sous `#if 0`, commentaire de reactivation sur place. Effet de
+bord corrige : `EXP_MAX_ENTRIES` et `EXP_HOLD_TIME` ne sont plus atteints a la compilation et ont du
+etre remontes hors du bloc, sinon reference morte.
+
+### S3. Constat et invalidations
+
+La duree est une constante calibree sur le pire cas mesure, 19 FPS soit 52 ms par frame. Aucune
+regulation, ni periode, ni frame, ni original : le calcul adaptatif ne pouvait de toute facon pas
+sortir de ses bornes et n apportait rien.
+
+Deux idees sont invalidees par la mesure :
+
+1. Le plancher de frame. 0.02 s est sous 52 ms et fonctionne pourtant. La theorie qui liaisonnait
+   la duree a une frame est fausse.
+2. Le calcul adaptatif. Ses bornes neutralisaient ses trois sources ; le resultat ne dependait que
+   de valeurs deja fixes.
