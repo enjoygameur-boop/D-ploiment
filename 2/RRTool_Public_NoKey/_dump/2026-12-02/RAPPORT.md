@@ -1221,3 +1221,16 @@ Aucune disparition. Les horodatages `elog`, `set_f`, `write_f`, `finite_ok`, `pe
 Ecart inattendu : `exp_tick` et `slot_data_for` ne ressortent pas a l extraction par regex de tete
 (definition non en debut de ligne ou signature en C sans `static`), compte identique avant et apres,
 donc pas une regression.
+
+### Paquet v-test14
+
+`distrib/v-test14/` : cinq fichiers, manifeste complet verifie. Tag provisoire sur db7ca19, builds,
+paquet, tag deplace ; db7ca19 reste ancetre.
+
+| fichier | SHA-256 |
+|---|---|
+| _wl.txt | 40A685D587E6E7A162E2C959A70B04D5CDE348BDA5D2DCED5B2BCD88B77F9CD3 |
+| CHANGELOG.md | D7B2DB2380FE797A010B501823CA7C33D3F23D3EEEE11E109246105259F0B9B5 |
+| RobRunAIO.exe | B4A3B6A43584FEC22CE2410246B6364D762050B45013905961368F7A45B0CA36 |
+| RobRunPort.exe | 6EC1B07F2D9BE71DF62504AAA12C6D7890911AA216EE3DA66850403DE4654071 |
+| WebView2Loader.dll | 9468470D6A4D11179EC179183D130465A380E0DEDFDBE1FC2AB404C86C45A85E |
