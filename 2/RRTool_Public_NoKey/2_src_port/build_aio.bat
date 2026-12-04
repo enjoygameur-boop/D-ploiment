@@ -36,6 +36,7 @@ for %%F in ("..\1_run\kd2.exe" "..\1_run\kernel-mode.sys" "..\1_run\RobRunPort.e
 )
 
 set "CFLAGS=/nologo /O2 /W3 /MT /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS"
+if defined RR_DELIVERY set "CFLAGS=%CFLAGS% /DRR_DELIVERY=1"
 
 echo [1/3] resources
 rc /nologo /fo aio.res aio_launcher.rc || goto fail

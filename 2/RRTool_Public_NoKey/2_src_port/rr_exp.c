@@ -22,6 +22,7 @@
 #include <stdarg.h>
 #include "rr_mem.h"
 #include "rr_unity.h"
+#include "rr_log.h"
 #include "menu_bridge.h"
 #include "rr_exp.h"
 
@@ -83,6 +84,9 @@ static const char* mode_name(int m) {
 static int name_ok(uint64_t cand);
 static int hold(void);
 
+#if RR_LOGS_OFF
+#define elog(...) ((void)0)
+#else
 static void elog(const char* fmt, ...) {
 #if !EXP_LOG
     return;
@@ -103,6 +107,7 @@ static void elog(const char* fmt, ...) {
     fprintf(f, "%lu %s\n", GetTickCount(), buf);
     fclose(f);
 }
+#endif
 
 static int read_str(uint64_t a, char* out, int cap) {
     if (!a || cap < 2) return 0;

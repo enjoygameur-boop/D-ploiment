@@ -25,7 +25,8 @@
 #include "menu_bridge.h"
 #include "gpu.h"
 #include "rr_mem.h"
-#include "rr_spawn.h"      /* Process-hide helper; success depends on the mapped driver. */
+#include "rr_spawn.h"
+#include "rr_log.h"      /* Process-hide helper; success depends on the mapped driver. */
 
 /* A focus-return event requests a rescan because scene pointers may have
  * changed while the game was inactive. The reader consumes the flag.
@@ -92,6 +93,9 @@ static long g_cashfind_bad;
 static CRITICAL_SECTION g_hk_log_cs;
 static volatile LONG g_hk_log_ready;
 
+#if RR_LOGS_OFF
+#define hklogf(...) ((void)0)
+#else
 static void hklogf(const char* fmt, ...) {
     char path[MAX_PATH];
     GetModuleFileNameA(NULL, path, MAX_PATH);
@@ -115,6 +119,7 @@ static void hklogf(const char* fmt, ...) {
     }
     if (g_hk_log_ready) LeaveCriticalSection(&g_hk_log_cs);
 }
+#endif
 
 
 static DWORD g_menu_open_at;

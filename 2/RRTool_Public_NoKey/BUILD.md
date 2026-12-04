@@ -320,6 +320,31 @@ still requests elevation.
 | `--overlay <path>` | Start a specific overlay executable (diagnostics) |
 | `--ignore-vbs` | Bypass the VBS/HVCI refusal (diagnostics only) |
 
+## Logging profiles
+
+Two build profiles, same sources.
+
+Debug, the default: `build_port.bat` then `build_aio.bat`. Nothing is
+overridden, `git describe` stamps the version, and the three verbose logs are
+written: `rr_exp.log` in `%TEMP%` (fast-scan worker), `discovery.log` beside the
+overlay (discovery worker), `hotkeys.log` beside the overlay (every hotkey
+event, through a critical section).
+
+Delivery: `build_delivery.bat` alone. It forces `RR_VERSION`, sets
+`RR_DELIVERY=1`, runs both builds and copies `1_run` to `distrib/<version>`.
+`RR_DELIVERY=1` adds `/DRR_DELIVERY=1`; `rr_log.h` then turns `elog`, `dlog` and
+`hklogf` into `((void)0)`, and their file names leave the binary. Gain is on the
+two hot paths: `elog` runs on the fast-scan worker loop, `hklogf` on every key
+event, and both open, append and close a file per call.
+
+Three logs stay on in both profiles, by design: `status.log` is read by the
+launcher for the reattach logic, `wv2_error.log` is the only trace of a WebView2
+failure, and `robrun_runtime.txt` is a feature (the discovery cache), not a
+trace.
+
+`RR_VERSION` is a build override, not a tag. A delivery build is reproducible
+with the same string even on an untagged tree; bump it at every delivery.
+
 ## Package truth and hashes
 
 `1_run` is the package. What is shipped to a buyer is the content of `1_run`,

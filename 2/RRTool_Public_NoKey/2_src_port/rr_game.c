@@ -22,6 +22,7 @@
 #include "rr_mem.h"
 #include "rr_unity.h"
 #include "rr_chain.h"
+#include "rr_log.h"
 #include "menu_bridge.h"
 #include "rr_game.h"
 #include "robrun_offsets.h"
@@ -30,7 +31,11 @@
 #include "rr_rig_map.h"
 
 /* Discovery timing log, written beside the overlay. Kept small and only at
- * stage boundaries so a cold start can be timed without guessing. */
+ * stage boundaries so a cold start can be timed without guessing. Compiles
+ * out under RR_DELIVERY (rr_log.h). */
+#if RR_LOGS_OFF
+#define dlog(...) ((void)0)
+#else
 static void dlog(const char* fmt, ...) {
     FILE* f = fopen("discovery.log", "a");
     if (!f) return;
@@ -42,6 +47,8 @@ static void dlog(const char* fmt, ...) {
     fputc('\n', f);
     fclose(f);
 }
+#endif
+
 #include "rr_pose_gate.h"
 #include "rr_cham_coherence.h"
 #include "rr_world_marker_select.h"
